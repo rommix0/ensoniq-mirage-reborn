@@ -35,7 +35,7 @@ it anywhere. Either:
   administrator), or
 - add the folder that holds it to your DAW's VST3 search paths and rescan.
 
-The plugin shows up as **Mirage** (company "Mirage Emulator", version 0.3.0),
+The plugin shows up as **Mirage** (company "Mirage Emulator", version 0.4.0),
 category Instrument / Sampler. There is no standalone build of it: `Mirage.exe`
 is the standalone.
 

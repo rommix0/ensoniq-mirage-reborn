@@ -9,7 +9,7 @@ juce_add_plugin(MiragePlugin
   PRODUCT_NAME "Mirage"
   COMPANY_NAME "Mirage Emulator"
   FORMATS VST3
-  VERSION 0.3.0
+  VERSION 0.4.0
   PLUGIN_MANUFACTURER_CODE MrEm
   PLUGIN_CODE Mrg8
   IS_SYNTH TRUE
@@ -45,7 +45,7 @@ target_link_libraries(MiragePlugin
     juce::juce_recommended_warning_flags)
 
 # Loads the built Mirage.vst3 through JUCE's own VST3 hosting (plugin_smoke.cmake).
-juce_add_console_app(plugin_host_smoke VERSION 0.3.0)
+juce_add_console_app(plugin_host_smoke VERSION 0.4.0)
 target_sources(plugin_host_smoke PRIVATE tools/plugin_host_smoke.cpp src/PluginState.cpp)
 target_include_directories(plugin_host_smoke PRIVATE src ${PROJECT_SOURCE_DIR}/tools/mirage_cli)
 target_compile_definitions(plugin_host_smoke PRIVATE

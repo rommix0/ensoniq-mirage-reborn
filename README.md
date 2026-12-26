@@ -206,7 +206,7 @@ choosers start). `dist/` and `build-dist/` are git-ignored. From the repo root
 in Git Bash:
 
 ```
-V=0.3.0
+V=0.4.0
 git clone . build-dist/src
 cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DMIRAGE_ASSET_ROOT=$(cd .. && pwd -W)/disks and manuals"
 cmake --build build-dist/out --config Release --target MirageApp MiragePlugin_VST3 mirage_cli --parallel
