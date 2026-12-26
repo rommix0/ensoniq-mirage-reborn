@@ -12,7 +12,7 @@ const Colour kCaseTop{0xff2c2c30}, kCaseBottom{0xff222225};
 const Colour kLipTop{0xff1b1b1e}, kLipBottom{0xff111113};
 const Colour kWell{0xff0b0b0d};      // the recess around each cap
 const Colour kLegend{0xfff2f2f0};    // labels, headings, rules
-const Colour kBranding{0xffc6c6c4};  // the ensoniq badge and the subtitle
+const Colour kBranding{0xffc6c6c4};  // the subtitle
 const Colour kMirageYellow{0xfff2c22e};
 const Colour kStripeRed{0xffd8383a};  // the stripe under the pinstripe
 const Colour kDigitOn{0xffffd030}, kDigitOff{0xff352b08};  // the yellow two-digit readout
@@ -63,19 +63,6 @@ juce::Path textPath(const juce::String& text, const juce::Font& font, Rectangle<
   glyphs.createPath(p);
   p.applyTransform(p.getTransformToScaleToFit(area, true, juce::Justification::centred));
   return p;
-}
-
-// The ensoniq badge (box and logotype) from the embedded ensoniq_logo.svg, inked
-// in the panel's branding grey.
-std::unique_ptr<juce::Drawable> makeEnsoniqLogo() {
-  auto logo = juce::Drawable::createFromImageData(MirageBranding::ensoniq_logo_svg,
-                                                  size_t(MirageBranding::ensoniq_logo_svgSize));
-  jassert(logo != nullptr);
-  if (logo) {
-    logo->replaceColour(juce::Colours::black, kBranding);   // paths with no fill
-    logo->replaceColour(Colour(0xff231f20), kBranding);     // the "e" (class cls-1)
-  }
-  return logo;
 }
 
 // The "Mirage" wordmark from the embedded mirage_wordmark.svg, in the logo yellow.
@@ -260,7 +247,6 @@ class PanelComponent::SliderLook : public juce::LookAndFeel_V4 {
 PanelComponent::PanelComponent(mirage::RealtimeHost* host, const mirage::HostStatus& status)
     : host_(host),
       status_(status),
-      ensoniqLogo_(makeEnsoniqLogo()),
       mirageWordmark_(makeMirageWordmark()),
       subtitle_(makeSubtitle(toRect(mirage::panelGeometry().mirageSubtitle))),
       sliderLook_(std::make_unique<SliderLook>()) {
@@ -391,13 +377,12 @@ void PanelComponent::paintLegends(juce::Graphics& g) const {
 
   g.setColour(kLegend);
   // Rules under rows 1 and 2 from key 1 to the LOAD column; the pinstripe above
-  // row 4 from the ensoniq badge across the panel, broken by the volume slider.
+  // row 4 across the whole panel, broken by the volume slider.
   const float ruleLeft = rectOf(PanelKey::K1).getX(),
               ruleRight = rectOf(PanelKey::LoadUpper).getRight();
   for (float y : geo.rowRuleY)
     g.fillRect(ruleLeft, y - kRuleThickness / 2, ruleRight - ruleLeft, kRuleThickness);
-  const float pinLeft = geo.ensoniqBadge.x + geo.ensoniqBadge.w + 6.0f,
-              pinRight = geo.width - 24.0f;
+  const float pinLeft = 24.0f, pinRight = geo.width - pinLeft;
   const float sliderLeft = geo.volume.x - 2.0f, sliderRight = geo.volume.x + geo.volume.w + 2.0f;
   g.fillRect(pinLeft, geo.pinstripeY - 0.45f, sliderLeft - pinLeft, 0.9f);
   g.fillRect(sliderRight, geo.pinstripeY - 0.45f, pinRight - sliderRight, 0.9f);
@@ -419,9 +404,6 @@ void PanelComponent::paintLegends(juce::Graphics& g) const {
 
 void PanelComponent::paintBranding(juce::Graphics& g) const {
   const auto& geo = mirage::panelGeometry();
-  // ensoniq: the logotype in its box.
-  if (ensoniqLogo_)
-    ensoniqLogo_->drawWithin(g, toRect(geo.ensoniqBadge), juce::RectanglePlacement::centred, 1.0f);
   // The red stripe under the pinstripe; "Mirage" in solid yellow over both
   // rules (its "g" crosses the pinstripe); the subtitle in small widely spaced
   // caps under the stripe.

@@ -126,7 +126,7 @@ TEST_CASE("panel buttons lie inside the panel and don't overlap each other or th
     for (size_t j = i + 1; j < buttons.size(); ++j)
       REQUIRE_FALSE(overlaps(buttons[i].r, buttons[j].r));
   }
-  for (const PanelRect& r : {g.display, g.volume, g.driveSlot, g.driveLed, g.ensoniqBadge,
+  for (const PanelRect& r : {g.display, g.volume, g.driveSlot, g.driveLed,
                              g.mirageLogo, g.mirageSubtitle, g.redStripe})
     REQUIRE(inside(r, g.width, g.height));
   for (const PanelHeading& h : panelHeadings()) {
@@ -185,13 +185,10 @@ TEST_CASE("panel layout follows the DSK-8 front panel", "[panel_layout]") {
   REQUIRE(g.pinstripeY > bottom(rectOf(K::K7)));
   REQUIRE(g.pinstripeY < rectOf(K::Cancel).y);
 
-  // Branding: the ensoniq badge at the far left, on the pinstripe. "Mirage"
+  // Branding: "Mirage"
   // right of the control group, its "g" descending through the pinstripe; the
   // red stripe under the pinstripe from right of the SEQ column; the subtitle
   // under the red stripe, as wide as the wordmark.
-  REQUIRE(right(g.ensoniqBadge) < g.volume.x);
-  REQUIRE(g.ensoniqBadge.y < g.pinstripeY);
-  REQUIRE(bottom(g.ensoniqBadge) > g.pinstripeY);
   REQUIRE(g.mirageLogo.x > right(rectOf(K::LoadUpper)));
   REQUIRE(g.mirageLogo.y < g.pinstripeY);
   REQUIRE(bottom(g.mirageLogo) > g.pinstripeY);

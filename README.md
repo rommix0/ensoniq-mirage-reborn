@@ -203,15 +203,13 @@ OS samples is in `docs/hardware/filters.md` section 3.3.
 Bump `VERSION` in `app/CMakeLists.txt` and `plugin/CMakeLists.txt` (both
 targets) and commit. Then build from a clean clone of `main` with the C++
 runtime linked in, so the binaries run on a PC without the Visual C++
-redistributable, and with the asset root pointing at the real disk library
-(the clone's own default would be under `build-dist/`; it is where the file
-choosers start). `dist/` and `build-dist/` are git-ignored. From the repo root
+redistributable. `dist/` and `build-dist/` are git-ignored. From the repo root
 in Git Bash:
 
 ```
 V=0.4.0
 git clone . build-dist/src
-cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DMIRAGE_ASSET_ROOT=$(cd .. && pwd -W)/disks and manuals"
+cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 cmake --build build-dist/out --config Release --target MirageApp MiragePlugin_VST3 mirage_cli --parallel
 mkdir -p dist/Mirage-$V-win64 && cd dist/Mirage-$V-win64
 cp ../../build-dist/out/app/MirageApp_artefacts/Release/Mirage.exe ../../build-dist/out/Release/mirage_cli.exe .

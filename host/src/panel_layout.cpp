@@ -66,7 +66,6 @@ constexpr PanelGeometry kGeometry = {
     /*volume*/ {kColSlider - 16, 40, 32, 156},  // ticks at its left, the fader slot down its centre
     /*driveSlot*/ {140, 250, 280, 20},
     /*driveLed*/ {436, 256, 8, 8},  // centred on (440, 260)
-    /*ensoniqBadge*/ {14, 151, 108, 20},  // centred on the pinstripe; the logo's 5.4:1 aspect
     // The wordmark (traced from a photo of the logo) is 4.47:1 with its baseline 0.753 of the
     // way down, 5 units above the pinstripe; the red stripe and the subtitle follow below.
     /*mirageLogo*/ {700, 117.2f, 230, 51.5f},

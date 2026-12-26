@@ -33,14 +33,12 @@ target_compile_definitions(MirageApp PRIVATE
   JUCE_WEB_BROWSER=0
   JUCE_USE_CURL=0
   JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:MirageApp,JUCE_PRODUCT_NAME>"
-  JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:MirageApp,JUCE_VERSION>"
-  MIRAGE_ASSET_ROOT="${MIRAGE_ASSET_ROOT}")
+  JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:MirageApp,JUCE_VERSION>")
 
-# Panel artwork embedded in the exe: the ensoniq badge, the "Mirage" wordmark
+# Panel artwork embedded in the exe: the "Mirage" wordmark
 # (traced from a photo of the panel) and the subtitle font (Michroma, SIL OFL
 # 1.1; licence in resources/fonts/).
 juce_add_binary_data(MirageBranding NAMESPACE MirageBranding SOURCES
-  resources/ensoniq_logo.svg
   resources/mirage_wordmark.svg
   resources/fonts/Michroma-Regular.ttf)
 

@@ -516,7 +516,7 @@ void MainWindow::refreshDiskState() {
 juce::File MainWindow::diskFolder() const {
   const juce::File last(settings_.lastDiskDir());
   if (settings_.lastDiskDir().isNotEmpty() && last.isDirectory()) return last;
-  return juce::File(MIRAGE_ASSET_ROOT);
+  return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
 }
 
 void MainWindow::showError(const juce::String& title, const juce::String& message) {
