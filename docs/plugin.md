@@ -177,7 +177,7 @@ the reverse.
 ### Calibration tones: muted
 
 The boot ROM's routine at `$F571-$F5E6` (it makes the filters self-oscillate for
-about 1.1 s, at about 6.25 to 7.36 s after power-on) is a chip on the board, not
+about 2.2 s, at about 5.5 to 7.7 s after power-on) is a chip on the board, not
 part of an OS, and every OS calls it. While the CPU is inside that routine, the
 plugin closes a gate on its output:
 
@@ -216,7 +216,8 @@ skipped.
   WAV writes) is applied at its start. The key-hold and disk-swap timers run on
   emulated time, so they still hold (100 ms and 0.5 s of emulated time).
 
-**Measured** (Release, on the owner's PC, 2026-11-03):
+**Measured** (Release, on the owner's PC, 2026-11-03, before the
+CPU clock fix of 2026-12-26 lengthened the emulated boot from 14.6 s to 17.7 s):
 
 | What | Plugin | Standalone |
 |---|---|---|
@@ -316,7 +317,7 @@ step is a separate item to accept.
    `Factory Library/IMG/SND-A01.img`. Expect the drive LED to light and the
    display to settle on "2." "1" within about 2 s, and the sound to be
    playable then. You hear **no calibration tones** at any point. (In the
-   standalone this takes about 15 s with the tones.)
+   standalone this takes about 18 s with the tones.)
 3. **Play and record.** Arm the track, play the Mirage from your keyboard,
    then record a short MIDI clip (a few notes) and play it back. Expect the
    notes to sound on time.
@@ -345,8 +346,8 @@ step is a separate item to accept.
    **Sample Lower**, **Enter**, play the source, then play the sampled sound
    from MIDI). Expect the same result as in the standalone.
 9. **The standalone is unchanged.** Run `Mirage.exe`, open `SND-A01.img`.
-   Expect the calibration tones for about 1 s (about 4-5 s after Open) and the
-   load at real speed (about 15 s).
+   Expect the calibration tones for about 2 s (about 5-6 s after Open) and the
+   load at real speed (about 18 s).
 
 Re-run it after changes to the gate, the fast-forward, the state code or the
 plugin editor. If something sounds wrong, say which step and what you heard;

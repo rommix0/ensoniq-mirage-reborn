@@ -8,7 +8,7 @@
 using namespace mirage;
 
 namespace {
-constexpr uint64_t ms(double t) { return uint64_t(t * 1e-3 * kCpuClockHz); }
+constexpr uint64_t ms(double t) { return uint64_t(t * 1e-3 * kBusClockHz); }
 }  // namespace
 
 TEST_CASE("panel with no keys down reads all rows high") {
@@ -133,12 +133,12 @@ TEST_CASE("panel integrates segments over the multiplex scan") {
   CHECK(d.right == 0x80);
 }
 
-TEST_CASE("panel display is blank 40 ms after the last write, lit at 30 ms") {
+TEST_CASE("panel display is blank 50 ms after the last write, lit at 30 ms") {
   Panel p;
   p.portAWritten(0x03, 5000);
   CHECK(p.display(5000 + ms(30)).left == 0x08);
-  CHECK(p.display(5000 + ms(40)).left == 0);
-  CHECK(p.display(5000 + ms(40)).right == 0);
+  CHECK(p.display(5000 + ms(50)).left == 0);
+  CHECK(p.display(5000 + ms(50)).right == 0);
 }
 
 TEST_CASE("panel a rewrite refreshes the persistence window") {
@@ -146,7 +146,7 @@ TEST_CASE("panel a rewrite refreshes the persistence window") {
   p.portAWritten(0x03, 0);
   p.portAWritten(0x03, ms(30));
   CHECK(p.display(ms(55)).left == 0x08);
-  CHECK(p.display(ms(66)).left == 0);
+  CHECK(p.display(ms(76)).left == 0);
 }
 
 TEST_CASE("panel keyDown reflects setKey") {

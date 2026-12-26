@@ -205,7 +205,7 @@ TEST_CASE("resampler: save and load continue the stream bit for bit") {
 
 namespace {
 
-constexpr uint64_t kSecond = kCpuClockHz;
+constexpr uint64_t kSecond = kBusClockHz;
 constexpr double kHost = 48000;
 
 // A ROM that loops on BRA *: nothing but the DOC (reset state) runs.
@@ -271,7 +271,7 @@ double autocorrPeriod(const std::vector<float>& v, size_t from, size_t to, size_
 TEST_CASE("render: advances exactly frames / hostRate seconds, fractional cycles carried") {
   auto m = idleMachine();
   float s;
-  // 44100 calls of one frame at 44100 Hz: 45.35 E cycles each. The run lands
+  // 44100 calls of one frame at 44100 Hz: 45.35 ticks each. The run lands
   // within one instruction of a second, not 44100 roundings off.
   for (int i = 0; i < 44100; ++i) m->render(&s, 1, 44100);
   CHECK(m->cycles() >= kSecond);
@@ -543,7 +543,7 @@ TEST_CASE("machine with nothing plugged in renders exactly as before", "[assets]
   }
   CHECK(plain.cycles() == none.cycles());
   CHECK(plain.cycles() == zero.cycles());
-  CHECK(plain.cycles() > 19 * kCpuClockHz);
+  CHECK(plain.cycles() > 19 * kBusClockHz);
   REQUIRE_FALSE(plain.jackConnected());
   REQUIRE_FALSE(none.jackConnected());
   REQUIRE(zero.jackConnected());

@@ -13,8 +13,8 @@ namespace mirage {
 // Hz-per-step and resonance curve live (filters.md section 5).
 
 // Cutoff in Hz for a cutoff CV byte: exponential, 24 steps per octave, with
-// CV $7A (the OS's calibration centre) at the 1213 Hz the ROM's calibration
-// $F571 accepts. About 36 Hz at $00, 20 kHz at $DB.
+// CV $7A (the OS's calibration centre) at the 607 Hz the ROM's calibration
+// $F571 accepts. About 18 Hz at $00, 20 kHz at $F3.
 double cutoffHzFromCv(uint8_t cv);
 // Resonance 0..1 for a resonance CV byte (VoiceFilter::setResonance scale):
 // a reverse-audio taper, self-oscillation from CV $A3 (3.2 V of 5 V).

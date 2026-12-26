@@ -25,6 +25,9 @@ using mirage_test::romWith;
 
 namespace {
 
+// runCycles() counts 0.5 us ticks; the instruction times below are CPU cycles.
+constexpr uint64_t kE = kTicksPerCpuCycle;
+
 // LDA #v; STA addr  (7 E-cycles)
 std::vector<uint8_t> ldaSta(uint8_t v, uint16_t addr) {
   return {0x86, v, 0xB7, uint8_t(addr >> 8), uint8_t(addr & 0xFF)};
@@ -77,7 +80,7 @@ TEST_CASE("machine main and expansion RAM read back") {
                       0x86, 0x11, 0xB7, 0xDF, 0xFF});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(30);
+  m.runCycles(30 * kE);
   CHECK(m.peek(0x8123) == 0x5A);
   CHECK(m.peek(0xC000) == 0xA5);
   CHECK(m.peek(0xDFFF) == 0x11);
@@ -89,7 +92,7 @@ TEST_CASE("machine ROM is read-only") {
   auto rom = romWith({0x86, 0x55, 0xB7, 0xF0, 0x00, 0xB7, 0xFF, 0xFE});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(20);
+  m.runCycles(20 * kE);
   CHECK(m.peek(0xF000) == 0x86);
   CHECK(m.peek(0xFFFE) == 0xF0);
 }
@@ -98,16 +101,16 @@ TEST_CASE("machine sample window follows VIA PB1:PB0") {
   Machine m(romFrom({selectBank(2), ldaSta(0x77, 0x0005), ldaSta(0x00, 0xE200), ldaSta(0x03, 0xE200)}));
   m.powerOn();
   CHECK(m.peek(0x0005) == 0x00);
-  m.runCycles(14 + 7);  // bank 2, store through the window
-  REQUIRE(m.cycles() == 21);
+  m.runCycles((14 + 7) * kE);  // bank 2, store through the window
+  REQUIRE(m.cycles() == 21 * kE);
   CHECK(m.sampleRam(0x10005) == 0x77);
   CHECK(m.sampleRam(0x00005) == 0x00);
   CHECK(m.sampleRam(0x08005) == 0x00);
   CHECK(m.sampleRam(0x18005) == 0x00);
   CHECK(m.peek(0x0005) == 0x77);  // window reads the selected quarter
-  m.runCycles(7);                 // ORB = 0: quarter 0
+  m.runCycles(7 * kE);                 // ORB = 0: quarter 0
   CHECK(m.peek(0x0005) == 0x00);
-  m.runCycles(7);                 // ORB = 3: quarter 3
+  m.runCycles(7 * kE);                 // ORB = 3: quarter 3
   CHECK(m.peek(0x7FFF) == 0x00);
   CHECK(m.sampleRam(0x1FFFF) == 0x00);
 }
@@ -115,7 +118,7 @@ TEST_CASE("machine sample window follows VIA PB1:PB0") {
 TEST_CASE("machine bank 1 maps $0000 to the second quarter") {
   Machine m(romFrom({selectBank(1), ldaSta(0x42, 0x0000)}));
   m.powerOn();
-  m.runCycles(21);
+  m.runCycles(21 * kE);
   CHECK(m.sampleRam(0x08000) == 0x42);
   CHECK(m.sampleRam(0x00000) == 0x00);
 }
@@ -123,7 +126,7 @@ TEST_CASE("machine bank 1 maps $0000 to the second quarter") {
 TEST_CASE("machine bank uses only PB1:PB0 of port B") {
   Machine m(romFrom({selectBank(0x1E), ldaSta(0x42, 0x0000)}));  // PB4-PB1 high, PB0 low
   m.powerOn();
-  m.runCycles(21);
+  m.runCycles(21 * kE);
   CHECK(m.sampleRam(0x10000) == 0x42);  // quarter 2
 }
 
@@ -133,7 +136,7 @@ TEST_CASE("machine unmapped and write-only I/O reads $FF") {
                       0xB7, 0xE4, 0x00, 0xB6, 0xE4, 0x00, 0xB7, 0x80, 0x01});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(40);
+  m.runCycles(40 * kE);
   CHECK(m.peek(0x8000) == 0xFF);  // unmapped $E000-$EFFF
   CHECK(m.peek(0x8001) == 0xFF);  // filter CV latches are write only
   for (uint16_t a : std::initializer_list<uint16_t>{0xE000, 0xE100, 0xE200, 0xE41F, 0xE800, 0xEC00, 0xECEF, 0xEFFF})
@@ -141,18 +144,70 @@ TEST_CASE("machine unmapped and write-only I/O reads $FF") {
 }
 
 TEST_CASE("machine runCycles keeps an exact cycle total") {
-  auto rom = romWith({});  // all NOPs, 2 cycles each
+  auto rom = romWith({});  // all NOPs, 2 CPU cycles = 4 ticks each
   Machine m(rom);
   m.powerOn();
   CHECK(m.cycles() == 0);
-  m.runCycles(10);
-  CHECK(m.cycles() == 10);
-  m.runCycles(1);  // one NOP: 2 cycles, 1 cycle of credit carried
-  CHECK(m.cycles() == 12);
-  m.runCycles(1);  // paid from the credit
-  CHECK(m.cycles() == 12);
+  m.runCycles(20);
+  CHECK(m.cycles() == 20);
+  m.runCycles(1);  // one NOP: 4 ticks, 3 ticks of credit carried
+  CHECK(m.cycles() == 24);
+  m.runCycles(3);  // paid from the credit
+  CHECK(m.cycles() == 24);
   m.runCycles(1);
-  CHECK(m.cycles() == 14);
+  CHECK(m.cycles() == 28);
+}
+
+// The CPU runs at 1 MHz while the VIA counts at 2 MHz (clocks-and-midi.md). A
+// sampling loop shows the ratio: when its body is longer than the T1 period it
+// misses a tick per sample. The loop is the shape of Orovela OS's; the periods
+// are what its author measured on a real Mirage (0.5 us units).
+TEST_CASE("machine CPU speed: a T1-paced sampling loop runs at the measured rates") {
+  struct Rate { uint8_t ticksPerSample, latch; double period; };
+  for (const Rate rate : {Rate{8, 0x3F, 585}, Rate{4, 0x3D, 315}, Rate{2, 0x3F, 195},
+                          Rate{1, 0x7F, 129},     // locked to T1
+                          Rate{1, 0x2F, 114}}) {  // free-running: the loop's own length
+    CAPTURE(int(rate.ticksPerSample), int(rate.latch));
+    auto rom = romFrom({selectBank(0), ldaSta(rate.ticksPerSample, 0x8000), ldaSta(0x40, 0xE20B),
+                        ldaSta(0xC0, 0xE20E), ldaSta(rate.latch, 0xE204),
+                        ldaSta(0x00, 0xE205)});
+    const std::vector<uint8_t> loop = {
+        0x1A, 0x50,              // F100 ORCC #$50
+        0xCE, 0xEC, 0xE2,        // F102 LDU  #$ECE2
+        0x8E, 0x00, 0x00,        // F105 LDX  #$0000
+        0x10, 0x8E, 0x00, 0x00,  // F108 LDY  #$0000
+        0xF6, 0x80, 0x00,        // F10C LDB  $8000
+        0x13,                    // F10F SYNC
+        0xB6, 0xE2, 0x0D,        // F110 LDA  $E20D
+        0x85, 0x40,              // F113 BITA #$40
+        0x27, 0xF8,              // F115 BEQ  $F10F
+        0xB6, 0xE2, 0x04,        // F117 LDA  $E204
+        0x5A,                    // F11A DECB
+        0x26, 0xF2,              // F11B BNE  $F10F
+        0xE6, 0xC4,              // F11D LDB  ,U
+        0x26, 0x01,              // F11F BNE  $F122
+        0x5C,                    // F121 INCB
+        0xE7, 0x80,              // F122 STB  ,X+
+        0x31, 0x3F,              // F124 LEAY -1,Y
+        0x26, 0x01,              // F126 BNE  $F129
+        0x12,                    // F128 NOP
+        0x8C, 0x80, 0x00,        // F129 CMPX #$8000
+        0x25, 0xDE,              // F12C BCS  $F10C
+        0x20, 0xFE};             // F12E BRA  *
+    std::copy(loop.begin(), loop.end(), rom.begin() + 0x100);
+    Machine m(rom);
+    m.powerOn();  // the set-up, then NOPs up to $F100
+    std::vector<uint64_t> stores;
+    m.setTrace([&](uint16_t pc, const Regs&) {
+      if (pc == 0xF122) stores.push_back(m.cycles());
+    });
+    m.runCycles(400'000);
+    REQUIRE(stores.size() > 500);
+    const size_t from = 100;  // past the start-up
+    const double period =
+        double(stores.back() - stores[from]) / double(stores.size() - 1 - from);
+    CHECK(period == Catch::Approx(rate.period).epsilon(0.002));
+  }
 }
 
 TEST_CASE("machine powerOn clears RAM, sample RAM and bank") {
@@ -160,7 +215,7 @@ TEST_CASE("machine powerOn clears RAM, sample RAM and bank") {
   auto rom = romFrom({selectBank(1), {0x86, 0x5A, 0xB7, 0x80, 0x00, 0xB7, 0x00, 0x00}});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(40);
+  m.runCycles(40 * kE);
   REQUIRE(m.peek(0x8000) == 0x5A);
   REQUIRE(m.sampleRam(0x8000) == 0x5A);
   m.powerOn();
@@ -178,7 +233,7 @@ TEST_CASE("machine save/load round-trips RAM, sample RAM and CPU") {
   Machine m(rom);
   m.powerOn();
   m.setKey(PanelKey::Enter, true);
-  m.runCycles(60);
+  m.runCycles(60 * kE);
   const auto snap = m.saveState();
   const uint64_t cyc = m.cycles();
   const Regs regs = m.cpu().regs();
@@ -204,7 +259,7 @@ TEST_CASE("machine loadState leaves the machine unchanged on error") {
   auto rom = romWith({0x86, 0x5A, 0xB7, 0x81, 0x23});
   Machine src(rom);
   src.powerOn();
-  src.runCycles(10);
+  src.runCycles(10 * kE);
   const auto snap = src.saveState();
 
   Machine m(rom);
@@ -263,7 +318,7 @@ TEST_CASE("machine loadState leaves the machine unchanged on error") {
   CHECK(m.saveState() == before);
 
   auto badDocClock = snap;
-  badDocClock[fifoCountAt + 23] = 0xFF;  // remainder high byte: >= kCpuClockHz
+  badDocClock[fifoCountAt + 23] = 0xFF;  // remainder high byte: >= kBusClockHz
   CHECK_THROWS_AS(m.loadState(badDocClock), StateError);
   CHECK(m.saveState() == before);
 
@@ -287,7 +342,7 @@ TEST_CASE("machine powerOn is equivalent to a fresh power-on") {
   m.cpu().setIrq(true);
   m.cpu().setFirq(true);
   m.cpu().setNmi(true);
-  m.runCycles(60);
+  m.runCycles(60 * kE);
   REQUIRE(m.cpu().illegalCount() > 0);
   REQUIRE(m.saveState() != clean);
   m.powerOn();
@@ -308,9 +363,9 @@ TEST_CASE("machine VIA T2 time-out interrupts the CPU through the IRQ line") {
   rom[0xFF9] = 0x00;
   Machine m(rom);
   m.powerOn();
-  m.runCycles(21 + 4);  // set-up is done, T2 still running
+  m.runCycles((21 + 4) * kE);  // set-up is done, T2 still running
   CHECK(m.peek(0x8000) == 0x00);
-  m.runCycles(100);
+  m.runCycles(100 * kE);
   CHECK(m.peek(0x8000) == 0x5A);  // the handler ran
 }
 
@@ -323,7 +378,7 @@ TEST_CASE("machine port A reads the keypad for the column selected on PA0-2") {
   Machine m(rom);
   m.powerOn();
   m.setKey(PanelKey::Enter, true);  // row 1, column 7
-  m.runCycles(60);
+  m.runCycles(60 * kE);
   CHECK(m.peek(0x8000) == 0xA7);  // PA6 low; PA5/PA7 high; PA0-2 = 7
   CHECK(m.peek(0x8001) == 0xE0);  // column 0: nothing down
 }
@@ -331,13 +386,13 @@ TEST_CASE("machine port A reads the keypad for the column selected on PA0-2") {
 TEST_CASE("machine port A drives the front-panel display") {
   Machine m(romFrom({ldaSta(0x1F, 0xE203), ldaSta(0x13, 0xE201)}));  // left on, segment d
   m.powerOn();
-  m.runCycles(14);
+  m.runCycles(14 * kE);
   // Making PA0-4 outputs with ORA = 0 first lit segment a on both digits (the
   // behaviour boot-rom.md section 8 describes); the ORA write adds segment d
   // on the left digit only.
   CHECK(m.display().left == 0x09);
   CHECK(m.display().right == 0x01);
-  m.runCycles(2 * 40000);  // 40 ms of NOPs
+  m.runCycles(2 * 50000);  // 50 ms of NOPs
   CHECK(m.display().left == 0x00);
   CHECK(m.display().right == 0x00);
 }
@@ -346,7 +401,7 @@ TEST_CASE("machine PB6 reads 0 (no disk) and DDRB masks port B reads") {
   // DDRB = $1F; ORB = $1F; read ORB -> $8000
   Machine m(romFrom({ldaSta(0x1F, 0xE202), ldaSta(0x1F, 0xE200), {0xB6, 0xE2, 0x00, 0xB7, 0x80, 0x00}}));
   m.powerOn();
-  m.runCycles(40);
+  m.runCycles(40 * kE);
   CHECK((m.peek(0x8000) & 0xDF) == 0x1F);  // PB6-7 inputs read 0 (PB5 is the DOC's CA3)
 }
 
@@ -354,12 +409,13 @@ TEST_CASE("machine PB6 reads 0 (no disk) and DDRB masks port B reads") {
 // the DOC scans one oscillator (control $01, CA3 = 0) and two refresh slots of
 // 1 us each, so PB5 reads low for one slot in three.
 TEST_CASE("machine PB5 reads the DOC's CA3 line") {
-  Machine m(romWith({}));  // NOPs: 2 E cycles = one DOC slot each
+  Machine m(romWith({}));  // NOPs: 2 us = two DOC slots each, so the
+                         // samples step through the three slots
   m.powerOn();
   std::vector<int> pb5;
   for (int i = 0; i < 12; ++i) {
     pb5.push_back((m.debugRead(0xE200) >> 5) & 1);
-    m.runCycles(2);
+    m.runCycles(2 * kE);
   }
   const int lowAt = int(std::find(pb5.begin(), pb5.end(), 0) - pb5.begin());
   REQUIRE(lowAt < 3);
@@ -372,7 +428,7 @@ TEST_CASE("machine boot ROM fills sample RAM through the VIA bank bits", "[asset
   auto rom = loadFile(p);
   Machine m(rom);
   m.powerOn();
-  m.runCycles(2'500'000);  // past the $F1E5 fill, then waiting on the FDC stub
+  m.runCycles(2'500'000 * kE);  // past the $F1E5 fill, then waiting on the FDC stub
   // boot-rom.md section 5.5: the fill ORs the quarter number into the previous
   // ORB value, so quarters 0, 1, 3, 3 are written and quarter 2 is never filled.
   for (uint32_t base : {0x00000u, 0x08000u, 0x18000u}) {
@@ -391,7 +447,7 @@ TEST_CASE("machine DOC registers are mapped at $EC00-$ECEF") {
                       {0xB6, 0xEC, 0x85, 0xB7, 0x80, 0x00, 0xB6, 0xEC, 0xE1, 0xB7, 0x80, 0x01}});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(30);
+  m.runCycles(30 * kE);
   CHECK(m.peek(0x8000) == 0x5A);  // wavetable pointer of oscillator 5
   CHECK(m.peek(0x8001) == 0xC1);  // OER after reset: X bits read 1
   CHECK(m.debugRead(0xEC85) == 0x5A);
@@ -405,10 +461,10 @@ TEST_CASE("machine DOC reads sample RAM; BS selects the upper 64 KB") {
                       ldaSta(0x01, 0xEC00), ldaSta(0x40, 0xECC0), ldaSta(0x00, 0xECA0)});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(100);
+  m.runCycles(100 * kE);
   CHECK(m.debugRead(0xEC60) == 0x99);
   m.debugWrite(0xECC0, 0x00);  // BS = 0
-  m.runCycles(20);
+  m.runCycles(20 * kE);
   CHECK(m.debugRead(0xEC60) == 0x77);
 }
 
@@ -424,19 +480,19 @@ TEST_CASE("machine DOC interrupt reaches the CPU IRQ line; the handler reads the
   rom[0xFF9] = 0x00;
   Machine m(rom);
   m.powerOn();
-  m.runCycles(200);
+  m.runCycles(200 * kE);
   CHECK(m.peek(0x8000) == 0x41);  // osc 0 pending: bit 7 = 0
   CHECK(m.peek(0x8001) == 0xC1);  // FIFO empty: bit 7 = 1
   CHECK_FALSE(m.doc().irq());
 }
 
-TEST_CASE("machine DOC runs one slot per 8 master clocks (2 E cycles)") {
+TEST_CASE("machine DOC runs one slot per 8 master clocks (2 ticks)") {
   Machine m(romWith({0x20, 0xFE}));  // BRA *
   m.powerOn();
   uint64_t frames = 0;
   m.onMix = [&frames](float) { ++frames; };
   m.runCycles(60001);
-  // Reset default: 1 oscillator + 2 refresh slots = 24 master clocks = 6 E cycles.
+  // Reset default: 1 oscillator + 2 refresh slots = 24 master clocks = 6 ticks.
   CHECK(frames == m.cycles() / 6);
   CHECK(m.doc().sampleRate() == 8e6 / 24);
 }
@@ -446,7 +502,7 @@ TEST_CASE("machine save/load includes the DOC") {
                       ldaSta(0x10, 0xECA0)});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(41);
+  m.runCycles(41 * kE);
   const auto snap = m.saveState();
 
   Machine other(rom);
@@ -478,7 +534,7 @@ TEST_CASE("machine $E400-$E41F writes reach the filter CV path") {
                       {0xB7, 0xE4, 0x0E}, {0xB7, 0xE4, 0x01}});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(40);
+  m.runCycles(40 * kE);
   CHECK(m.filters().cutoffCv(3) == 0x40);
   CHECK(m.filters().resonanceCv(6) == 0xC8);
   CHECK(m.filters().cutoffCv(1) == 0xC8);
@@ -496,7 +552,7 @@ TEST_CASE("machine A/D reads the input selected by VIA PB3:PB2") {
                       {0x20, 0xFE}});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(2000);
+  m.runCycles(2000 * kE);
   CHECK(m.peek(0x8000) == kPitchWheelRest);
   CHECK(m.peek(0x8001) == kModWheelRest);
   CHECK(m.peek(0x8002) == 0x80);
@@ -505,7 +561,7 @@ TEST_CASE("machine A/D reads the input selected by VIA PB3:PB2") {
 
 TEST_CASE("machine A/D mux 0 sees a self-oscillating filter swing across $90 and $70") {
   // Channel 0: resonance $FF, cutoff $7A ($F5DC's sequence), mux 0, OER $FF
-  // (32 oscillators, as the boot ROM leaves it); wait 0.26 s
+  // (32 oscillators, as the boot ROM leaves it); wait 0.52 s
   // (LDY #$FFFF; LEAY -1,Y; BNE), then 256 A/D reads to $8000-$80FF.
   auto rom = romFrom({ldaSta(0xFF, 0xECE1), ldaSta(0x1F, 0xE202), ldaSta(0x00, 0xE200),
                       ldaSta(0xFF, 0xE418), {0xB7, 0xE4, 0x08}, ldaSta(0x7A, 0xE418),
@@ -516,7 +572,7 @@ TEST_CASE("machine A/D mux 0 sees a self-oscillating filter swing across $90 and
                        0xF6, 0x20, 0xFE}});
   Machine m(rom);
   m.powerOn();
-  m.runCycles(kCpuClockHz / 2);
+  m.runCycles(kBusClockHz);
   CHECK(m.filters().resonanceCv(0) == 0xFF);
   CHECK(m.filters().cutoffCv(0) == 0x7A);
   int high = 0, low = 0;
@@ -881,7 +937,7 @@ TEST_CASE("jack: one 102,400-frame block gives the same scans as 400 blocks of 2
   };
   const auto small = run(256), big = run(102400);
   REQUIRE(std::get<0>(small).size() == std::get<0>(big).size());
-  CHECK(std::get<1>(small) == std::get<1>(big));  // the same number of E cycles
+  CHECK(std::get<1>(small) == std::get<1>(big));  // the same number of ticks
   // The jack signal reaches the filters scan for scan: the mix of every scan is the same bits.
   CHECK(std::get<0>(small) == std::get<0>(big));
   CHECK(std::get<2>(small) == std::get<2>(big));
@@ -915,7 +971,7 @@ TEST_CASE("jack: runCycles outside render drains the resampler's lead, then hold
   JackRig r(1);
   r.run(100, 0.5f);
   REQUIRE(r.m.jackConnected());
-  r.m.runCycles(kCpuClockHz);  // 1 s with no render: no new input arrives
+  r.m.runCycles(kBusClockHz);  // 1 s with no render: no new input arrives
   CHECK(r.m.jackConnected());
   CHECK(r.m.filters().output(7) == Catch::Approx(0.5).margin(0.01));  // held, not decayed to 0
   CHECK(std::abs(int(r.code()) - lineCode(r.m.filters().mix())) <= 1);
@@ -928,9 +984,9 @@ TEST_CASE("jack: runCycles outside render drains the resampler's lead, then hold
     for (size_t i = 0; i < kBlock; ++i) in[i] = jackTestSignal(size_t(b) * kBlock + i);
     s.m.render(in.data(), out.data(), kBlock, kHostRate);
   }
-  s.m.runCycles(kCpuClockHz / 25);  // 40 ms
+  s.m.runCycles(kBusClockHz / 25);  // 40 ms
   const float held = s.m.filters().output(7);
-  s.m.runCycles(kCpuClockHz / 25);
+  s.m.runCycles(kBusClockHz / 25);
   CHECK(std::fabs(s.m.filters().output(7) - held) < 2e-3f);
   CHECK(s.m.jackConnected());
   // The next render carries on from where the run left the scans: nothing is lost or repeated.

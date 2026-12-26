@@ -213,7 +213,7 @@ TEST_CASE("machine paces 1000 MIDI bytes at one per 320 us with no loss") {
   in[999] = 0xFE;  // non-zero sentinel for completion
   m.queueMidi(in);
 
-  const double byteCycles = kMidiByteSeconds * kCpuClockHz;
+  const double byteCycles = kMidiByteSeconds * kBusClockHz;
   CHECK(byteCycles == 640.0);
   const uint64_t limit = 2 * 1000 * uint64_t(byteCycles);
   while (m.peek(0x8000 + 999) == 0 && m.cycles() < limit) m.runCycles(8);

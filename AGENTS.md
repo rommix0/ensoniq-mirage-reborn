@@ -81,9 +81,10 @@ ctest --test-dir build -C Debug --parallel 8 --output-on-failure
 
 ## Useful facts
 
-- E clock 2 MHz from an 8 MHz master; DOC output 29,411.76 Hz with 32 oscillators.
+- CPU E clock 1 MHz, VIA and ACIA 2 MHz (CAS), from an 8 MHz master; `Machine::cycles()` counts
+  0.5 µs ticks, two per CPU cycle (`docs/hardware/clocks-and-midi.md`); DOC output 29,411.76 Hz with 32 oscillators.
 - Disk: 80 tracks × (5 × 1024 + 512) bytes = 450,560-byte images; `.edm`
   (raw or Giebler) is detected by content and saved in the format it was read in.
-- A factory disk's first sound is playable about 14.6 s of emulated time after
-  power-on; schedule CLI notes at 16 s or later.
+- A factory disk's first sound is playable about 17.7 s of emulated time after
+  power-on; schedule CLI notes at 19 s or later.
 - Boot ROM SHA-1 `ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`; others are allowed with a warning.

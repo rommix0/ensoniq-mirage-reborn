@@ -19,7 +19,7 @@ namespace mirage {
 //            into a formatted or unformatted track); Read Track completes at
 //            once with no data and no error
 //   Type IV  Force Interrupt ($D0 terminate, $D8 immediate, $D4 every index pulse)
-// Time is counted in E cycles. The disk turns (and index pulses occur) only while
+// Time is counted in ticks. The disk turns (and index pulses occur) only while
 // the drive motor is on AND a disk is present; with no rotation the chip waits,
 // BUSY set, exactly as the datasheet's index-counted time-outs do.
 class Wd1772 {
@@ -124,7 +124,7 @@ class Wd1772 {
   // Mechanics.
   bool motor_ = false, dirOut_ = false;
   int head_ = 0;
-  uint32_t rot_ = 0;  // E cycles since the last index pulse
+  uint32_t rot_ = 0;  // ticks since the last index pulse
 
   // Command sequencing.
   Phase phase_ = Phase::Idle;

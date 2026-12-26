@@ -23,10 +23,10 @@ called whenever a command starts with MO off). The model follows them. Until Pla
 model left MO off for h=1 commands, so it read 0 throughout the ROM's boot; it now reads 1 from
 the first command until 9 idle revolutions pass. No boot time moved (Plan 3 Task 7).
 
-## Timing (E cycles, `clocks.h`)
+## Timing (0.5 µs ticks of the 2 MHz clock, `clocks.h`)
 
-- Byte time: 250 kbit/s MFM = 32 us = 64 cycles (`kFdcByteCycles`).
-- Index: 300 rpm = 200 ms = 400000 cycles (`kDiskIndexCycles`). The index status bit is high for
+- Byte time: 250 kbit/s MFM = 32 us = 64 ticks (`kFdcByteCycles`).
+- Index: 300 rpm = 200 ms = 400000 ticks (`kDiskIndexCycles`). The index status bit is high for
   the first 2 ms of a revolution.
 - Step rates r1r0 = 00/01/10/11: 6/12/2/3 ms. Head settle (E, and V before verify): 15 ms.
 - Spin-up (h=0, MO off): 6 index pulses. Any command sets MO; it drops after 9 idle revolutions.
@@ -54,15 +54,15 @@ code 3 = 1024 bytes (ids 0-4), 2 = 512 bytes (id 5), from `DiskImage::sectorSize
 Slot k's ID field starts at `16 + sum over j < k of (slot(j) + 50)` byte times after the index
 pulse (16, 1140, 2264, 3388, 4512, 5636). A 1024-byte sector therefore ends 50 bytes (1.6 ms)
 before the next ID field, which is enough for an OS that issues its next Read Sector from the
-INTRQ NMI handler (the back-to-back test uses 200 cycles = 3 byte times).
+INTRQ NMI handler (the back-to-back test uses 200 ticks = 3 byte times).
 
 This replaced the first model, which put slot k at k/6 of a revolution (1041 bytes apart). A
 1024-byte sector needs 1074 byte times, so the next slot had always just gone by and sequential
 reads cost one revolution per sector (5 sectors/s). Now a track of six sectors reads in about
-0.99 revolutions (397,000 cycles from the first ID field to the last CRC, with a 200-cycle OS
+0.99 revolutions (397,000 ticks from the first ID field to the last CRC, with a 200-tick OS
 latency between sectors), about 30 sectors/s; reading all six back to back from an arbitrary
 head position takes under two revolutions (`wd1772 reads sectors 0-5 ... back to back`, 760,640
-cycles). The OS loads the lower sound of SND-A01 (133 sectors, with track steps) in about 7.4 s
+ticks). The OS loads the lower sound of SND-A01 (133 sectors, with track steps) in about 8.0 s
 instead of 28 s (boot-rom.md 13.6).
 
 The real Mirage format's gap lengths are not known. The 16-byte gap 1 and 50-byte gap 3 are a

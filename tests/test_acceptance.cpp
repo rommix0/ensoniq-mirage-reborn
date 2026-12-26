@@ -170,16 +170,17 @@ const Formatted& fmt2Formatted() {
   m->ejectDisk();
   runSeconds(*m, 0.5);
   m->insertDisk(DiskImage::blank());
-  pressKeys(*m, {PanelKey::K1, PanelKey::Enter});
+  // fmt2 scans its keys slowly: a gap of 0.25 s between presses is too short.
+  pressKeys(*m, {PanelKey::K1, PanelKey::Enter}, 0.15, 0.4);
 
-  const uint64_t tick = kCpuClockHz / 100;
+  const uint64_t tick = kBusClockHz / 100;
   const uint64_t start = m->cycles();
   bool done = false;
   for (uint64_t t = 0; t < 18000 && !done; ++t) {
     m->runCycles(tick);
     done = m->display().left == kF && m->display().right == kSegC;
   }
-  const double seconds = double(m->cycles() - start) / double(kCpuClockHz);
+  const double seconds = double(m->cycles() - start) / double(kBusClockHz);
   INFO("formatting took " << seconds << " s of emulated time after Enter");
   REQUIRE(done);
   REQUIRE(m->disk() != nullptr);
@@ -304,7 +305,8 @@ struct Played {
 
 // Note-on at velocity 100; the peak over 0.25 s (from frame peakFrom on) and the
 // fundamental (zero crossings of the mean-removed signal from 31 ms to 125 ms, after
-// the attack).
+// the attack; one counts only once the signal has been 10% of the peak below zero, so a
+// ripple at the crossing is not counted twice).
 Played playNote(Machine& m, int note, size_t peakFrom = 0) {
   const uint8_t on[] = {0x90, uint8_t(note), 100};
   m.queueMidi(on);
@@ -318,9 +320,12 @@ Played playNote(Machine& m, int note, size_t peakFrom = 0) {
   mean /= double(to - from);
   size_t crossings = 0;
   double first = 0, last = 0;
+  bool armed = false;
   for (size_t i = from + 1; i < to; ++i) {
     const double a = v[i - 1] - mean, b = v[i] - mean;
-    if (a < 0 && b >= 0) {
+    if (a < -0.1 * p.peak) armed = true;
+    if (armed && a < 0 && b >= 0) {
+      armed = false;
       last = double(i - 1) + (-a) / (b - a);
       if (crossings++ == 0) first = last;
     }

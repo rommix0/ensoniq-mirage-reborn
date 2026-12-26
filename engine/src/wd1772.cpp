@@ -13,7 +13,7 @@ namespace {
 constexpr uint32_t kStateTag = fourcc("WD17");
 
 constexpr uint32_t kB = kFdcByteCycles;  // one data byte time
-constexpr uint32_t kMs = kCpuClockHz / 1000;
+constexpr uint32_t kMs = kBusClockHz / 1000;
 
 constexpr uint32_t kStartCycles = 32;        // command latency
 constexpr uint32_t kSettleCycles = 15 * kMs;  // 1772 head settle, E and V

@@ -280,21 +280,21 @@ stays as it is and is a separate way to get a sound in.
 - **How the OS samples** (OS 3.2; MASOS is the same with parameter 93 at 0;
   SoundProcess has no sampling):
   1. **Sample Lower** (the black *Lower* key under SAMPLE; *Upper* is the
-     black key above it): "S" "L" blinks for about 2.5 s.
+     black key above it): "S" "L" blinks for about 2.6 s.
   2. **Level detect:** both digits show the same single segment, which follows the
      level: only the **decimal points** = no level; the **bottom bar** = quiet;
      the **middle bar** = above the threshold (parameter 76), what you want on
      the loud parts; the **top bar** = near clipping. (The segments can
      flicker between two when the level sits between them.)
   3. **Enter** starts the wait for a sound: the recording begins at the first
-     sample above the threshold. If nothing crosses it within about 1.8 s the
+     sample above the threshold. If nothing crosses it within about 3.7 s the
      display blinks "n" "S", the OS gives up and wave RAM is untouched (the guide
-     says about 6 s; the OS's own loop is 1.8 s at the emulated clock).
+     says about 6 s; the OS's own loop takes 3.7 s).
   4. **Recording** lasts about 2.2 s at the default sample time (parameter 73 =
      34 us, 29.4 kHz) and fills the lower half (65,520 bytes; the last 16 are
      zero). **The emulator's display is blank during the recording** (the real
      machine shows the middle bar; here the OS writes the display once and the
-     panel model keeps a segment lit for only 35 ms after a write). Keep the
+     panel model keeps a segment lit for only 45 ms after a write). Keep the
      sound going for the whole 2.2 s.
   5. The end shows a steady "S" "F" (segments `6D 71`), then you play and edit as
      usual.
@@ -420,7 +420,7 @@ Queues (all lock-free single-producer, single-consumer):
 | Decision | Choice | Why / cost if wrong |
 |---|---|---|
 | Output headroom | Keep `kOutputGain` 0.5 and add a soft clip in `render()`: linear up to ±0.75, then `0.75 + 0.25·tanh((|x|−0.75)/0.25)`, never past ±1.0 | One voice peaks at about 0.26, so normal play is untouched. Chords can't hard-clip the device. CLI WAVs match the app. Easy to retune by ear (`machine.h` comment). |
-| Boot calibration tones (filter self-oscillation, about 1 s, right after the ROM hands off to the OS, about 4-5 s after inserting the disk) | **Not muted** | This is what the emulated hardware emits. Muting would need a boot-phase detector, which is an OS-specific heuristic. Flag it at the acceptance listen. The VST3 plugin differs: it mutes the ROM's calibration routine with an output gate (see `plugin.md`). |
+| Boot calibration tones (filter self-oscillation, about 2 s, right after the ROM hands off to the OS, about 5-6 s after inserting the disk) | **Not muted** | This is what the emulated hardware emits. Muting would need a boot-phase detector, which is an OS-specific heuristic. Flag it at the acceptance listen. The VST3 plugin differs: it mutes the ROM's calibration routine with an output gate (see `plugin.md`). |
 | MIDI input timing | Events placed in the block by timestamp, MidiMessageCollector-style, clamped and non-decreasing | Adds up to one block of latency but no jitter. |
 | Minimum key hold | A panel key stays down at least 100 ms of emulated time | A fast mouse click could fall between the OS's keypad scans. |
 | Disk swap | Eject now; insert 0.5 s of emulated time later | The OS sees PB6 drop. |
@@ -461,23 +461,36 @@ running OS alone, Open then Reset boots the new disk`).
 (2026-10-19).
 
 Boot timing on the emulated clock (`docs/hardware/boot-rom.md` §13.6): the ROM
-hands the OS off at about 4.1 s, the OS main loop starts at about 5.2 s, the
-lower sound finishes loading at about 12.6 s and the display settles by about
-13-15 s.
+hands the OS off at about 5.5 s, the OS main loop starts at about 7.7 s, the
+lower sound finishes loading at about 15.7 s and the display settles by about
+16-18 s.
 
 1. Start `Mirage.exe` (the Release build). The display blinks "nd" after about
-   0.5 s (no disk).
+   3 s (no disk).
 2. *MIDI → input:* your keyboard. *Audio → Audio Settings:* your output.
 3. *File → Open* `Factory Library/IMG/SND-A01.img`. The drive LED lights and
-   the display shows the boot. You hear the calibration tones for about 1 s
-   (expected and not muted), starting about 4-5 s after you insert the disk,
+   the display shows the boot. You hear the calibration tones for about 2 s
+   (expected and not muted), starting about 5-6 s after you insert the disk,
    right after the ROM hands off to the OS.
-4. Wait for the display to settle on "2." "1" (about 15 s). The OS has
+4. Wait for the display to settle on "2." "1" (about 18 s). The OS has
    auto-loaded the lower sound.
 5. Play. Then load another sound from the panel (*Load Upper/Lower*, a digit,
    Enter, as the OS 3.2 manual describes) and play it.
 
 Re-run it after changes to the audio path or the app.
+
+### Re-listen after the CPU clock fix (2026-12-26)
+
+**Status: to be run by the owner.** The CPU now runs at its real 1 MHz, and the filter
+reference moved down an octave with it (`docs/hardware/clocks-and-midi.md`,
+`docs/hardware/filters.md` section 4). Listen for:
+
+1. **SND-A06, all sounds:** clearly darker than before. Does it sound like the Mirage you know?
+2. **SND-A04, low notes:** darker; high notes nearly unchanged.
+3. **SND-A01 and SND-A03:** little or no change.
+4. **Chords and fast playing:** envelopes, LFOs and note starts still feel right with the
+   slower CPU; the display may flicker briefly on 8-note chords.
+5. **Sampling:** a sample made at the default sample time plays back at the right pitch.
 
 ## Acceptance-2 checklist (edit, save in the OS, Save As, reopen)
 
@@ -491,7 +504,7 @@ the panel (or typed with its panel keyboard shortcut).
 
 1. *File → Open Disk Image...* `Factory Library/IMG/SND-A01.img`, then *Machine →
    Reset* (see *Booting a disk*), and wait for the display to settle on "2." "1"
-   (about 15 s).
+   (about 18 s).
 2. Show the value of parameter 36 (Filter Fc) of the lower sound: **Param**, **3**,
    **6** (the display shows "3." "6"), **Value**. The display shows "2" "8." (value
    28; the right-hand dot means a value is shown).
@@ -549,7 +562,7 @@ waiting with the drive LED on.
    106 s.
 6. *File → Save Disk Image As...* `Formatted.img`. It saves (450,560 bytes).
 7. *File → Open Disk Image...* `Formatted.img`, then *Machine → Reset*. fmt2 wrote
-   OS 3.2 onto it, so it boots like acceptance 1 (about 15 s) and settles on "2."
+   OS 3.2 onto it, so it boots like acceptance 1 (about 18 s) and settles on "2."
    "1". (Without the Reset fmt2 would still be running.)
 8. Save an edited sound to it. *File → Open Disk Image...* `Factory Library/IMG/
    SND-A01.img`, *Machine → Reset*, wait for "2." "1". Press **Param**, **3**,
@@ -593,10 +606,10 @@ shows page numbers in hexadecimal (a wavesample end of 40 decimal is `28`). If t
 motor is on at T (the OS is loading) nothing is written and it prints
 `import: FILE refused, the drive is busy`; the run goes on. A file that cannot be read,
 or settings the import refuses, print the message and exit 1 before the run starts.
-SND-A01 is busy until about 14.6 s, so import at 15 s or later:
+SND-A01 is busy until about 15.7 s, so import at 18 s or later:
 
 ```
-mirage_cli run --disk "../disks and manuals/Factory Library/IMG/SND-A01.img" --import "sine.wav@15,rate=29412" --note 48:100@16:2 --seconds 19 --wav out.wav
+mirage_cli run --disk "../disks and manuals/Factory Library/IMG/SND-A01.img" --import "sine.wav@18,rate=29412" --note 48:100@19:2 --seconds 22 --wav out.wav
 ```
 
 **Pitch hint** (the dialog shows it as "Plays at original pitch around B2 (with the
@@ -644,7 +657,7 @@ is what those keys play.
 
 1. *File → Open Disk Image...* `Factory Library/IMG/SND-A01.img`, then *Machine →
    Reset*, and wait for the display to settle on "2." "1" with the drive LED off
-   (about 15 s). *Import WAV* stays greyed while the LED is on.
+   (about 18 s). *Import WAV* stays greyed while the LED is on.
 2. *File → Import WAV...* (Ctrl+I) and pick a WAV of at least 2.3 s, for example
    a sustained note or a voice.
 3. In the dialog leave **Rate** at 29412 Hz (*Default*), **Into** at *Lower sound
@@ -685,11 +698,11 @@ LED off, then play a few notes from your MIDI keyboard.
 
 | Image | The display settles on | Then |
 |---|---|---|
-| `EnsoniqOS/os32` | "2." "1" (about 15 s) | Play. OS 3.2 auto-loads the lower sound, as SND-A01. |
-| `EnsoniqOS/masos` | "2." "1" (about 15 s) | Play. |
-| `EnsoniqOS/pianos` | "2." "1" (about 15 s) | Play. |
-| `EnsoniqOS/rhodes` | "2." "1" (about 15 s) | Play. |
-| `EnsoniqOS/resmos32.s` | "2." "1" (about 15 s) | Play. |
+| `EnsoniqOS/os32` | "2." "1" (about 18 s) | Play. OS 3.2 auto-loads the lower sound, as SND-A01. |
+| `EnsoniqOS/masos` | "2." "1" (about 18 s) | Play. |
+| `EnsoniqOS/pianos` | "2." "1" (about 18 s) | Play. |
+| `EnsoniqOS/rhodes` | "2." "1" (about 18 s) | Play. |
+| `EnsoniqOS/resmos32.s` | "2." "1" (about 18 s) | Play. |
 | `Soundprocess/Soundprocess OS/Soundprocess OS.img` | "0" "1" (about 13 s) | Play. "01" is the selected program; the system disk carries its own sounds, so no sound pack is needed, and it answers on every MIDI channel. |
 
 Soundprocess was silent until Plan 3 Task 7: it waits for a DOC timing signal on
@@ -715,11 +728,11 @@ Times are on the emulated clock.
 
 1. Acceptance 1 with `MetascapeMetaSounds/mp1.edm` (a raw 450,560-byte `.edm`)
    instead of `SND-A01.img`: *File → Open Disk Image...* `mp1.edm`, *Machine →
-   Reset*, wait for the display to settle on "2." "1" (about 15 s), then play.
+   Reset*, wait for the display to settle on "2." "1" (about 18 s), then play.
 2. *File → Open Disk Image...* `Soundprocess/TritonSoundprocess/SP1.EDM` (a Giebler
    file, 389,633 bytes), then *Machine → Reset*. It carries the Soundprocess OS,
    so follow the Soundprocess row of the acceptance-4 checklist: the display
-   settles on "0" "1" (about 13 s), then play; **SEQ REC** and two digits select
+   settles on "0" "1" (about 17 s), then play; **SEQ REC** and two digits select
    other programs. It should sound like `SoundProcess_Vol1.edm`, the same disk as
    a raw rip. (Without the Reset, OS 3.2 from step 1 would still be running.)
 3. With `SP1.EDM` still in the drive, *File → Save Disk Image As...*: the dialog
@@ -765,7 +778,7 @@ player is best. Times are on the emulated clock.
    next step (the input reaches the Mirage's filters at mic gain while it boots).
 3. *File → Open Disk Image...* `Factory Library/IMG/SND-A01.img`, then *Machine →
    Reset*, and wait for the display to settle on "2." "1" with the drive LED
-   off (about 15 s).
+   off (about 18 s).
 4. Play a sustained sound into the input (a held note or a steady tone, as loud
    as you will play it). **The Input meter moves with it.** With the Mirage on
    mic (parameter 75 off, the default), lower the Input slider until the loud

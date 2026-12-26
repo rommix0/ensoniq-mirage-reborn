@@ -133,10 +133,10 @@ class RealtimeHost {
  public:
   // A disk swap leaves the drive empty this long before the new disk goes in,
   // so the OS sees the disk-present line (VIA PB6) drop.
-  static constexpr uint64_t kSwapGapCycles = kCpuClockHz / 2;      // 0.5 s
+  static constexpr uint64_t kSwapGapCycles = kBusClockHz / 2;      // 0.5 s
   // A panel key stays down at least this long: the OS scans one keypad column
   // per main-loop pass, and a quick click could fall between scans.
-  static constexpr uint64_t kMinKeyHoldCycles = kCpuClockHz / 10;  // 100 ms
+  static constexpr uint64_t kMinKeyHoldCycles = kBusClockHz / 10;  // 100 ms
   // MIDI input queue: commands of up to kMidiCommandBytes each. process()
   // takes at most kMidiCommandsPerBlock of them per block.
   static constexpr size_t kMidiQueueCommands = 1024;
@@ -157,8 +157,8 @@ class RealtimeHost {
   // it may use kFastBudgetFraction of a block's duration, offline at most
   // kFastOfflineCapCycles per block. kFadeInSeconds: the gain ramp 0 -> 1 over
   // the rendered output after a fast-forward.
-  static constexpr uint64_t kFastChunkCycles = kCpuClockHz / 1000;
-  static constexpr uint64_t kFastOfflineCapCycles = 60 * kCpuClockHz;
+  static constexpr uint64_t kFastChunkCycles = kBusClockHz / 1000;
+  static constexpr uint64_t kFastOfflineCapCycles = 60 * kBusClockHz;
   static constexpr double kFastBudgetFraction = 0.5;
   static constexpr double kFadeInSeconds = 0.010;
 

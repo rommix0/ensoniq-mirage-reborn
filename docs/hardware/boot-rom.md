@@ -60,7 +60,7 @@ the WD1772 at `$E800-$E803`.
 | `$E203` | VIA DDRA | `$F175`: `$1F`. PA0-4 are outputs, PA5-7 inputs (key rows). |
 | `$E204/$E205` | VIA T1C-L/H | `$F183/$F186`: both cleared. Writing T1C-H starts T1 with latch `$0000`. |
 | `$E206/$E207` | VIA T1L-L/H | `$F17D/$F180`: both cleared. |
-| `$E208/$E209` | VIA T2C-L/H | `$F18C/$F18F`: `$88/$13`, which is 5000 cycles, one-shot. `$F4E2` and `$F530/$F533` (OS-called): reload. |
+| `$E208/$E209` | VIA T2C-L/H | `$F18C/$F18F`: `$88/$13`, which is 5000 Φ2 cycles (2.5 ms), one-shot. `$F4E2` and `$F530/$F533` (OS-called): reload. |
 | `$E20B` | VIA ACR | `$F16B`: `$CC`. T1 runs free with a square wave on PB7 (ACR7-6=11). T2 is a one-shot interval timer (ACR5=0). The shift register shifts in on the external CB1 clock (ACR4-2=011). No latching. |
 | `$E20C` | VIA PCR | `$F170`: `$0E`. CA1 triggers on the negative edge. CA2 is a manual output held high (PCR3-1=111). CB1 triggers on the negative edge. CB2 is an input on the negative edge. |
 | `$E20E` | VIA IER | `$F166`: `$7F`, all VIA interrupts off during boot. `$F14D`: `$A6` at OS hand-off, enabling T2, SR and CA1. `$F538`: `$A6` and `$F543`: `$7F` (OS-called). |
@@ -86,7 +86,7 @@ data tables.
   ORB and fills `$0000-$7FFF` with `$7F` for each value. This agrees with the
   table.
 - **PB4 is active low (0 = drive selected and motor on).** `$F4C6` clears PB4,
-  then waits `Y=$FFFF`×16 cycles (about 0.52 s at 2 MHz) for spin-up.
+  then waits `Y=$FFFF`×16 cycles (about 1.05 s at 1 MHz) for spin-up.
   `$F4D6` sets PB4 again after loading and on every error path. The final ORB
   of `$30` has PB4=1, so the motor is off at hand-off. MAME's
   `mon_w(data & 0x10)` agrees, because MAME's `mon` is active low.
@@ -104,9 +104,8 @@ data tables.
   PB7 output, and `$F17D-$F186` makes the latch 0. On a 6522, free-run mode
   with latch N toggles PB7 every N+2 Φ2 cycles, so PB7 = Φ2/4. The ACIA is set
   to ÷16 (`$F152`), so the MIDI rate is Φ2/64. That is 31,250 baud only if
-  **Φ2 = 2 MHz**. This supports the 2 MHz E clock in `clocks.h`. MAME clocks
-  its VIA at 3 MHz, which would give 46,875 baud. **Inferred:** the VIA's Φ2
-  is the CPU E clock. Task 7 verifies the timing.
+  **Φ2 = 2 MHz**. MAME clocks its VIA at 3 MHz, which would give 46,875 baud.
+  Φ2 is CAS, twice the CPU's 1 MHz E clock (`clocks-and-midi.md`).
 - **PA3 enables the left digit and PA4 the right digit, both active low. This
   contradicts MAME and the plan, and the ROM wins.** See §8.
 - **PA2-0 select the segment, with 0..7 = a, b, c, d, e, f, g, dp.**
@@ -131,7 +130,7 @@ also point at `$FC7F`.
 4. **`$F109`.** `LDS #$BF80`. The stack grows down from `$BF80`. Loading S
    arms NMI.
 5. **`$F10D` → `$F1E5`.** Fills the sample RAM with `$7F`, one 32 KB quarter
-   at a time. This takes about 1.7 M E-cycles, which was observed in `Machine`.
+   at a time. This takes about 1.7 M CPU cycles (1.7 s), which was observed in `Machine`.
    **Quirk:** each pass ORs the bank number into the previous ORB value
    (`LDA $BF85 / ORA $E200`), so the quarters written are 0, 1, 3, 3. Quarter
    2 (sample RAM `$10000-$17FFF`) is never filled. The routine ends with
@@ -142,17 +141,17 @@ also point at `$FC7F`.
      - `JSR $F08F`: FDC Force Interrupt `$D0`, then a poll until busy (status
        bit 0) clears.
      - VIA: IER=`$7F`, ACR=`$CC`, PCR=`$0E`, DDRA=`$1F`, ORB=`$30`. T1
-       latch and counter = 0. T2 = `$1388` (5000 cycles, one-shot).
+       latch and counter = 0. T2 = `$1388` (5000 Φ2 cycles, one-shot).
      - DOC: OER=`$FF`, registers `$00-$DF` cleared, then `JSR $F1BB`
        (pointer and control registers, interrupt flush).
      - ACIA master reset `$03`.
      - Clears `$8002`, `$8003`, `$8006` and `$8007`, and sets the flag
        `$BF8C`=1.
-   - `JSR $F4C6`: motor on, about 0.52 s delay.
+   - `JSR $F4C6`: motor on, about 1.05 s delay.
    - `$F116`: if PB6=0, go to `$F131` (no disk; §8).
    - `JSR $F20D`: load the OS and the config (§6).
    - On error (`$8006`≠0): `JSR $F413` sets the error code, `JSR $F306` shows
-     it for about 1.1 s, and `$F13F-$F144` loops back to `$F110`. There is no
+     it for about 2.2 s, and `$F13F-$F144` loops back to `$F110`. There is no
      retry limit: the ROM retries forever.
 7. **`$F146-$F15A`: hand-off.**
    - `$8002` ← FDC track register.
@@ -163,7 +162,7 @@ also point at `$FC7F`.
      itself.
 
 Observation in `Machine` (all I/O reads `$FF`): the run reaches the busy
-poll at `$F096-$F09A` after about 1.70 M cycles and spins there, because a
+poll at `$F096-$F09A` after about 1.70 M CPU cycles and spins there, because a
 stub status of `$FF` always reads as busy. No illegal opcodes were hit.
 
 ## 4. RAM used by the ROM
@@ -224,7 +223,7 @@ the motor is controlled by PB4.
 | `$F07D` | `$58` Step In | u=1, no verify. Then `BRA *`. |
 | `$F086` | `$78` Step Out | u=1, no verify. Then `BRA *`. |
 | `$F08F` | `$D0` Force Interrupt (no interrupt) | Polls status bit 0 until clear, copies the status to `$8006`, then a short delay (`Y=1`). Does not wait for NMI. |
-| `$F0A7` | (none) | Delay of Y×16 E-cycles. |
+| `$F0A7` | (none) | Delay of Y×16 CPU cycles. |
 
 **How data moves.** Each data byte is moved after a `SYNC` (`$F00C`,
 `$F01F`, `$F030`, `$F043`, `$F051`, `$F05F`). IRQ and FIRQ are masked, so
@@ -290,7 +289,7 @@ registers are lost. B equals `[$8006]` on return.
     error display is reached only if a later sector, the config sector, or
     the restore or seek fails.
 - **`$F476` (OS):** write sector with the same retry scheme, using `$F024`.
-- **`$F4C6` and `$F4D6`:** motor on (with the 0.52 s wait) and motor off.
+- **`$F4C6` and `$F4D6`:** motor on (with the 1.05 s wait) and motor off.
 
 ## 6. OS load procedure (`$F20D`)
 
@@ -375,17 +374,17 @@ The only interrupt the ROM takes is NMI.
 - If bit 7 of the blink phase `$BF86` is set:
   - When the next MSB of `$BF88` is 1, it clears PA3 (`ANDA #$F7`).
   - When the next MSB of `$BF89` is 1, it clears PA4 (`ANDA #$EF`).
-- It writes ORA, waits 256×8 cycles (about 1.07 ms per segment slot in
+- It writes ORA, waits 256×8 cycles (about 2.14 ms per segment slot in
   total), and increments `$BF86`.
 
 So the pattern is bit7=a … bit0=dp, and the high byte drives **PA3**. The
 digits are dark while `$BF86` bit 7 is 0, so the code blinks: 128 slots on,
-128 off. One slot is about 2,136 E-cycles (2,048 delay plus 88 overhead),
-or 1.068 ms. So each phase is about 0.137 s, and a full on-plus-off period
-is about 0.27 s.
+128 off. One slot is about 2,136 CPU cycles (2,048 delay plus 88 overhead),
+or 2.136 ms. So each phase is about 0.27 s, and a full on-plus-off period
+is about 0.55 s.
 
 **`$F306` (show an error code).** It maps error code `$8007` to a display word
-and runs 127 scans (about 1.1 s):
+and runs 127 scans (about 2.2 s):
 
 | Code | Set at | Word | Left/right glyphs | Reading |
 |---|---|---|---|---|
@@ -395,7 +394,7 @@ and runs 127 scans (about 1.1 s):
 | (none) | `$FC9B` | `$FDB7` | 0., 5. | "O.S." error |
 
 The "O.S." error comes from `$F571`, the OS-called calibration, when it is
-entered with B≠`$10`. It shows for 2×127 scans (about 2.2 s), then
+entered with B≠`$10`. It shows for 2×127 scans (about 4.3 s), then
 `JMP $F0F0` (cold boot). Every pre-3.0 OS in the library hits it (§13.8).
 
 The glyphs read as words only if the high byte is the **left** digit. That
@@ -411,8 +410,8 @@ error, and the code is always 6. The emulator just runs it; this only matters
 when you predict what the panel shows.
 
 **Insert-disk state.** There is no separate prompt. With no disk, the ROM
-loops: about 0.52 s of spin-up with the display off, then "nd" blinking for
-about 1.1 s, and so on.
+loops: about 1.05 s of spin-up with the display off, then "nd" blinking for
+about 2.2 s, and so on.
 
 **Display during a normal load (inferred).** The ROM does not write ORA before
 the first error display. After a VIA reset ORA=0, so once DDRA=`$1F`
@@ -431,11 +430,11 @@ only for the OS (§10).
 |---|---|---|
 | `$F013`, `$F037` | Verify read; fill write | `$AA60`, `$AA6E` |
 | `$F07D`, `$F086`, `$F08F` | Step in, step out, force interrupt | `$A809`, `$AA87`, `$A4CA` |
-| `$F0A7` | Delay of Y×16 cycles | `$971F` |
+| `$F0A7` | Delay of Y×16 CPU cycles | `$971F` |
 | `$F1BB` | DOC: pointers=`$10`, control=`$63` (halt), flush interrupts | `$888E` |
 | `$F448`, `$F476`, `$F4A4` | Read sector, write sector and seek, with retries | `$A74B`, `$A68B`, `$AABB` |
-| `$F4C6`, `$F4D6` | Motor on (+0.52 s), motor off | `$A4D4`, `$A536` |
-| `$F4DF` | T2 tick tail. Reloads T2 high (5000 cycles, so a 400 Hz tick at 2 MHz), re-enables FIRQ, decrements the software timers at DP `$2E-$37` (DP=`$80`, so `$802E-$8037`), then `RTI`. | `JMP` from the IRQ dispatcher at `$894E` |
+| `$F4C6`, `$F4D6` | Motor on (+1.05 s), motor off | `$A4D4`, `$A536` |
+| `$F4DF` | T2 tick tail. Reloads T2 high (5000 Φ2 cycles, so a 400 Hz tick), re-enables FIRQ, decrements the software timers at DP `$2E-$37` (DP=`$80`, so `$802E-$8037`), then `RTI`. | `JMP` from the IRQ dispatcher at `$894E` |
 | `$F514` | 16-bit lookup `[$F94D+2B]`, shifted right by 10−A bits (none if A>9), in the octave pitch table | `$8C6E` |
 | `$F52D` | T2=5000, IER=`$A6`, DP=`$80` | `$9F74` |
 | `$F541` | IER=`$7F`, ACIA reset, ORB `$00`→`$30`, ORA-nh=`$18` (display off) | `$9F6B` |
@@ -485,8 +484,8 @@ These agree with `mirfmt.txt`.
 3. **PB6** is a level "disk present" input, 1 = disk in (§2.1). It is not a
    latched disk-change.
 4. **VIA Φ2.** The MIDI setup (T1 latch 0, PB7 → ACIA ÷16) gives 31,250 baud
-   only at 2 MHz. This confirms the 2 MHz E clock in `clocks.h` (no change
-   needed) and shows the VIA is clocked by E, not by MAME's 3 MHz.
+   only at 2 MHz, not at MAME's 3 MHz. The CPU's E clock is half that
+   (`clocks-and-midi.md`).
 
 **Confirmed:**
 
@@ -535,8 +534,10 @@ the real ROM and `tests/test_boot.cpp`. Reproduce with
 `mirage_cli run --disk <img> --seconds S [--trace t.txt --trace-from T]`.
 Times are emulated seconds from power-on.
 
-Note: the timings in 13.1-13.3 were measured before the Task-1 sector layout
-(the cumulative FDC layout); the current figures are in 13.6.
+**The times in 13.1-13.5 are history.** They were measured before the Task-1 sector
+layout (the cumulative FDC layout), and with the CPU at 2 MHz instead of the real
+1 MHz (`clocks-and-midi.md`, corrected 2026-12-26). The order of events, addresses
+and results still hold; the current times are in 13.6-13.8.
 
 ### 13.1 SND-A01: where the OS boot stops
 
@@ -577,8 +578,8 @@ Other observations:
   writes (`$9E25`). A pass sometimes takes longer than a 20 ms persistence
   would cover (about 1 in 10 display samples taken every 10 ms missed a
   segment). Measured on the settled SND-A01 display over 10 s, the longest
-  gap between two lit writes of one segment is 21.3 ms, so the panel model's
-  persistence is 35 ms (1.5 x that, rounded up to 5 ms; below the 137 ms
+  gap between two lit writes of one segment is 28.6 ms (at the 1 MHz CPU clock), so the panel model's
+  persistence is 45 ms (1.5 x that, rounded up to 5 ms; below the 0.27 s
   blink phase of §8). Test: `boot: settled SND-A01 display never reads
   blank`.
 
@@ -630,7 +631,7 @@ time (`tests/test_audio.cpp`, `bootedSnapshot`): the display lit (either digit n
 every 10 ms) for 1 s running, no FDC sector read for 2 s running, and the drive motor off
 (`Machine::driveActive()` false), capped at 90 s of emulated time. SND-A01 meets it at **37.2 s**
 (the display is steady from about 35 s, the 2 s of FDC quiet follows; with the cumulative sector
-layout it is **14.6 s**, §13.6). The test boots once per
+layout and the 1 MHz CPU it is **17.7 s**, §13.6). The test boots once per
 process, stores `saveState()` and every section loads that copy (a boot is about 5 s of wall
 time in Debug).
 
@@ -660,34 +661,35 @@ apart). A 1024-byte sector takes 1074 byte times, so after every big sector the 
 just passed and the OS waited almost a revolution per sector. The slots now sit at cumulative byte
 offsets (gap 1 = 16, gap 3 = 50 bytes; fdc.md "Track layout"), which leaves the OS 1.6 ms between
 the end of one sector and the next ID field. Nothing in the OS or ROM changed; the sound loads in
-seconds because the controller no longer misses every second window. Measured with
+seconds because the controller no longer misses every second window. The CPU clock was corrected to
+1 MHz on 2026-12-26; the first table has the times since then. Measured with
 `mirage_cli run --disk SND-A01.img --seconds T` and a trace of `$800E`, `$F5AC`, `$B900` and
 `$9F6F`:
 
 | Time | What happens |
 |---|---|
-| 4.06 s | `JMP $800E`: the ROM has loaded the OS (22 sectors; 21 at 4 s, 22 at 5 s) |
-| 4.20-5.17 s | The 8 filter calibrations end at 4.200, 4.337, 4.474, 4.611, 4.748, 4.884, 5.026 and 5.166 s (the same 0.14 s each, B = `$7A`, Y = `$81`-`$83`) |
-| 5.17 s | Main loop `$B900`; the display lights for 30 ms, then goes dark while the OS loads the lower sound (38 sectors at 7.5 s, 91 at 10 s, 140 at 12 s) |
-| 12.55 s | Sector 155 (the last) is read |
-| 12.56 s | `$9F6F` re-init, the display is steady at `DB 06` |
-| 14.56 s | Settled by the `bootedSnapshot` rule (lit for 1 s, no sector for 2 s, motor off) |
+| 5.52 s | `JMP $800E`: the ROM has loaded the OS (22 sectors) |
+| 5.80-7.69 s | The 8 filter calibrations end at 5.797, 6.068, 6.338, 6.609, 6.880, 7.155, 7.421 and 7.691 s (0.27 s each, B = `$7A`) |
+| 7.69 s | Main loop `$B900`; the display lights briefly, then goes dark while the OS loads the lower sound |
+| 15.69 s | Sector 155 (the last) is read |
+| 15.7 s | `$9F6F` re-init, the display is steady at `DB 06` |
+| 17.69 s | Settled by the `bootedSnapshot` rule (lit for 1 s, no sector for 2 s, motor off) |
 
-| Quantity | Before (k/6 layout) | After (cumulative layout) |
-|---|---|---|
-| `$800E` hand-off | 6.25 s | 4.06 s |
-| Last calibration / main loop | 7.36 s | 5.17 s |
-| Last sector (155) read | about 35 s | 12.55 s |
-| SND-A01 settled (`bootedSnapshot`) | 37.2 s | 14.56 s |
-| `masos` settled (`boot()` rule, no motor test) | about 37 s | 14.58 s |
-| Soundprocess OS disk settled | about 34 s | 13.28 s |
+| Quantity | k/6 layout, 2 MHz CPU | Cumulative layout, 2 MHz CPU | Cumulative layout, 1 MHz CPU (now) |
+|---|---|---|---|
+| `$800E` hand-off | 6.25 s | 4.06 s | 5.52 s |
+| Last calibration / main loop | 7.36 s | 5.17 s | 7.69 s |
+| Last sector (155) read | about 35 s | 12.55 s | 15.69 s |
+| SND-A01 settled (`bootedSnapshot`) | 37.2 s | 14.56 s | 17.69 s |
+| `masos` settled | about 37 s | 14.58 s | 17.73 s |
+| Soundprocess OS disk settled | about 34 s | 13.28 s | 16.56 s |
 
-The lower sound's 133 sectors take 7.4 s (18 sectors/s overall, including track steps and the
-OS's own work), against 28 s before. The 200-cycle INTRQ-to-next-command latency of the
+The lower sound's 133 sectors take 8.0 s (17 sectors/s overall, including track steps and the
+OS's own work), against 28 s before. The 200-tick INTRQ-to-next-command latency of the
 back-to-back test is far inside gap 3. The settle time is still dominated by the ROM's own load
-(4 s, mostly seeks between the one-sector-per-track reads of tracks 2-10) and the fixed 2 s the
+(5.5 s, of which 1.7 s is the sample-RAM fill, 1 s the spin-up and the rest mostly seeks between the one-sector-per-track reads of tracks 2-10) and the fixed 2 s the
 `bootedSnapshot` rule adds (its 1 s lit window overlaps the 2 s quiet window), not by the FDC layout. Tests: `boot: SND-A01 settles with its lower
-sound loaded in under 15 s`, `wd1772 reads sectors 0-5 of a track in under two revolutions back to
+sound loaded in under 18.5 s`, `wd1772 reads sectors 0-5 of a track in under two revolutions back to
 back`.
 
 ### 13.7 Other OS images and the Soundprocess sync wait (Plan 3, Task 7)
@@ -725,8 +727,8 @@ so the chip does mark the refresh slots on its pins, which supports a sync locke
 The model: CA3 is control bit 7 of the
 oscillator in the current slot and 1 in the refresh slots (`Doc5503::ca3()`), and PB5 reads it
 (`Machine`). What the DOC drives on CA3-CA0 during refresh is not documented; this is the
-assumption that makes the observed OS code work. After the fix each wait lasts about one scan
-(mean 69 E cycles, at most 133, over 1480 waits in 4 s of a held note). Of the OS images
+assumption that makes the observed OS code work. After the fix each wait lasts about two scans
+(mean 72 µs, at most 136 µs, over 1688 waits in 4 s of a held note). Of the OS images
 here only Soundprocess contains `BITA $E200` (12 times: these wait loops); the others read
 `$E200` only with `LDA`/`LDB` (not examined one by one), and their boots did not change. Tests: `doc CA3 is control bit 7 in an oscillator slot and high in the refresh
 slots`, `machine PB5 reads the DOC's CA3 line`.
@@ -737,21 +739,21 @@ disk carries its own sound bank; no sound pack is needed. It answers MIDI on eve
 boot (OMNI on; notes on channels 1, 2 and 16 all play). The sound packs boot the same OS (13.2).
 
 **Each OS image, booted and played** (`bootedSnapshotAt` settle rule; then note 60, velocity
-100, held 1 s; `mirage_cli run --seconds 18 --note 60:100@16:1`). Settle times, displays and
-sector counts are the same before and after the Task 7 changes (PB5, the WD1772 `$D4`/MO rules,
-the DOC retrigger rule).
+100, held 1 s; `mirage_cli run --seconds 21 --note 60:100@19:1`). Settle times, displays and
+sector counts did not change with Task 7 (PB5, the WD1772 `$D4`/MO rules, the DOC retrigger
+rule). Times and levels below are with the 1 MHz CPU.
 
 | Image | Settled | Display | Sectors | Note 60 (peak, RMS over the held second) |
 |---|---|---|---|---|
-| `Factory Library/IMG/SND-A01.img` | 14.56 s | `DB 06` "2." "1" | 155 | (acceptance 1) |
-| `EnsoniqOS/os32` | 14.56 s | `DB 06` | 155 | 0.26, 0.053 |
-| `EnsoniqOS/masos` | 14.57 s | `DB 06` | 155 | 0.32, 0.036 |
-| `EnsoniqOS/pianos` | 14.56 s | `DB 06` | 155 | 0.34, 0.053 |
-| `EnsoniqOS/rhodes` | 14.56 s | `DB 06` | 155 | 0.21, 0.057 |
-| `EnsoniqOS/resmos32.s` | 14.56 s | `DB 06` | 155 | 0.26, 0.079 |
-| `EnsoniqOS/fmt2` | 14.87 s | `71 5E` "F" "d" | 162 | not played: fmt2 asks for a blank disk (acceptance 5) |
-| `Soundprocess/Soundprocess OS/Soundprocess OS.img` | 13.28 s | `3F 06` "0" "1" | 142 | 0.73, 0.080 (was silent before the PB5 fix) |
-| `Soundprocess Sound Packs/Soundprocess Sound Pack 1.img` | 13.28 s | `3F 06` | 142 | 0.061, 0.019 (pack 3: 0.32, 0.035) |
+| `Factory Library/IMG/SND-A01.img` | 17.69 s | `DB 06` "2." "1" | 155 | (acceptance 1) |
+| `EnsoniqOS/os32` | 17.69 s | `DB 06` | 155 | 0.19, 0.048 |
+| `EnsoniqOS/masos` | 17.73 s | `DB 06` | 155 | 0.32, 0.035 |
+| `EnsoniqOS/pianos` | 17.69 s | `DB 06` | 155 | 0.33, 0.053 |
+| `EnsoniqOS/rhodes` | 17.69 s | `DB 06` | 155 | 0.20, 0.057 |
+| `EnsoniqOS/resmos32.s` | 17.69 s | `DB 06` | 155 | 0.26, 0.077 |
+| `EnsoniqOS/fmt2` | 16.93 s | `71 5E` "F" "d" | 162 | not played: fmt2 asks for a blank disk (acceptance 5) |
+| `Soundprocess/Soundprocess OS/Soundprocess OS.img` | 16.56 s | `3F 06` "0" "1" | 142 | 0.49, 0.074 (was silent before the PB5 fix) |
+| `Soundprocess Sound Packs/Soundprocess Sound Pack 1.img` | 16.56 s | `3F 06` | 142 | 0.063, 0.019 (pack 3: 0.42, 0.053) |
 
 No illegal opcodes on any of them. Test: `acceptance 4: each OS image boots and plays`.
 
@@ -762,7 +764,7 @@ No illegal opcodes on any of them. Test: `acceptance 4: each OS image boots and 
 `#2-1-os24-splits.img`, `#3-1-bass-sax-tromb.img`, `#4-rockdrums.img`, `1-3-s1beat.img`,
 `guitar-harmonics.img`, `M_1.edm`, `M_110.EDM`, `tarquis-glass.img`, and in
 `ensoniq_mirage_disks/` `047`, `052`-`054`, `056`, `059`-`063.IMG`. The ROM loads their OS
-normally (22 sectors, `JMP $800E` at 4.06 s), and 1.4 ms later the OS calls the ROM's filter
+normally (22 sectors, `JMP $800E` at 5.52 s), and 3 ms later the OS calls the ROM's filter
 calibration with B=`$00`:
 
 ```
@@ -776,9 +778,9 @@ B911  BLS   $B906
 ```
 
 `$F571` starts with `CMPB #$10 / BEQ $F578 / JMP $FC91`, so the ROM shows "O.S." (`$FDB7`,
-the CLI's `BF ED`) for about 2.2 s and jumps to `$F0F0`, the cold boot (§8). The cold boot
-reloads the same OS, which fails the same way: hand-offs at 4.06, 10.49, 16.93 s ...
-(every 6.43 s), 22 sectors each time, no illegal opcodes, and the ROM never reads the keypad
+the CLI's `BF ED`) for about 4.3 s and jumps to `$F0F0`, the cold boot (§8). The cold boot
+reloads the same OS, which fails the same way: hand-offs at 5.52, 15.39 s ...
+(every 9.87 s), 22 sectors each time, no illegal opcodes, and the ROM never reads the keypad
 on this path, so no key gets out of it. Between the "O.S." displays the panel shows what the
 ROM shows while loading (no error code, mostly dark), and "O.S." itself blinks, which is
 why single samples read `00 00`, `03 01` or `BF ED`; the sector count keeps rising by 22 per

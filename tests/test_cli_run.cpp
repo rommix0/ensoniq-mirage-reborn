@@ -19,7 +19,7 @@ using cli::RunEvent;
 
 namespace {
 
-constexpr uint64_t kSecond = kCpuClockHz;
+constexpr uint64_t kSecond = kBusClockHz;
 using Kind = RunEvent::Kind;
 
 cli::RunOptions parseOk(std::vector<std::string> args) {

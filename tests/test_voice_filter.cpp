@@ -158,15 +158,15 @@ TEST_CASE("filter: a truncated state throws and leaves the filter unchanged") {
 
 // ---- CV mappings -------------------------------------------------------------
 
-TEST_CASE("cutoff CV: exponential, 24 steps per octave, about 36 Hz to above 20 kHz") {
+TEST_CASE("cutoff CV: exponential, 24 steps per octave, about 18 Hz to above 20 kHz") {
   for (int cv = 0; cv + 24 <= 255; ++cv)
     REQUIRE(cutoffHzFromCv(uint8_t(cv + 24)) == Catch::Approx(2 * cutoffHzFromCv(uint8_t(cv))));
-  CHECK(cutoffHzFromCv(0x00) > 30.0);
-  CHECK(cutoffHzFromCv(0x00) < 40.0);
-  CHECK(cutoffHzFromCv(0xDB) > 19000.0);
-  CHECK(cutoffHzFromCv(0xDB) < 21000.0);
-  // The ROM calibration's target (filters.md 4): 1213 Hz at the OS's centre $7A.
-  CHECK(cutoffHzFromCv(0x7A) == Catch::Approx(1213.0).margin(1.0));
+  CHECK(cutoffHzFromCv(0x00) > 15.0);
+  CHECK(cutoffHzFromCv(0x00) < 20.0);
+  CHECK(cutoffHzFromCv(0xF3) > 19000.0);
+  CHECK(cutoffHzFromCv(0xF3) < 21000.0);
+  // The ROM calibration's target (filters.md 4): 606.7 Hz at the OS's centre $7A.
+  CHECK(cutoffHzFromCv(0x7A) == Catch::Approx(606.7).margin(0.5));
 }
 
 TEST_CASE("resonance CV: 0 at $00, 1 at $FF, monotonic, oscillation from $A3") {

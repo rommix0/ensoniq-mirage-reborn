@@ -48,7 +48,8 @@ class Machine : private Bus {
   // Clears RAM and sample RAM to 0, resets the chips and the CPU. Never
   // touches an inserted disk.
   void powerOn();
-  // Steps the CPU until the requested E-cycles have elapsed. The last
+  // Steps the CPU until the requested 0.5 us ticks (clocks.h) have elapsed; one
+  // CPU cycle is two. The last
   // instruction may overshoot; the excess is credited against the next call,
   // so cycles() stays exact and long-run totals track the requests.
   void runCycles(uint64_t eCycles);
@@ -82,7 +83,7 @@ class Machine : private Bus {
   // ACIA stays). powerOn() discards queued bytes and zeroes midiOverflows(),
   // which is host diagnostics and not saved; loadState() leaves it alone.
   // Bytes the OS transmits are passed to onMidiOut, paced as on the wire: one
-  // byte per 640 E cycles (Acia6850::kByteCycles). `cycle` is cycles() at the
+  // byte per 640 ticks (Acia6850::kByteCycles). `cycle` is cycles() at the
   // moment the byte starts on the wire (for a byte that waited in the ACIA's
   // holding register, when the previous byte finished), so a host can place
   // the output in time. It runs on the thread that runs the machine.
@@ -132,7 +133,7 @@ class Machine : private Bus {
   std::function<void(float)> onMix;
 
   // Audio output. Runs the emulation for exactly frames / hostRate seconds
-  // (the fractional E cycles of each call are carried to the next, so the
+  // (the fractional ticks of each call are carried to the next, so the
   // total over many calls tracks the requested time) and writes `frames` mono
   // samples at hostRate. The mix is DC-blocked (one-pole high-pass, about
   // 5 Hz), scaled by kOutputGain, resampled from doc().sampleRate(), which
@@ -304,7 +305,7 @@ class Machine : private Bus {
   Wd1772 wd_;
   Doc5503 doc_;
   FilterBank filters_;
-  uint32_t masterRem_ = 0;  // master clocks owed to the DOC, x kCpuClockHz
+  uint32_t masterRem_ = 0;  // master clocks owed to the DOC, x kBusClockHz
   std::unique_ptr<DiskImage> disk_;  // wd_ points at it; the Machine is not movable
   std::array<uint8_t, kMidiQueueCapacity> midiRing_{};  // MIDI input ring (saved, oldest first)
   size_t midiHead_ = 0;         // index of the oldest queued byte
@@ -316,7 +317,7 @@ class Machine : private Bus {
   // Audio path (saved).
   StreamResampler resampler_{48000.0};
   float dcIn_ = 0.0f, dcOut_ = 0.0f;  // DC blocker: previous input and output
-  double renderCycleFrac_ = 0.0;      // E cycles owed from render() calls, < 1
+  double renderCycleFrac_ = 0.0;      // ticks owed from render() calls, < 1
   std::vector<float> pending_;        // resampled samples not yet handed out
   float lastOut_ = 0.0f;              // last sample handed out (held on an underrun)
   bool rendering_ = false;            // inside render(): pushMix feeds pending_

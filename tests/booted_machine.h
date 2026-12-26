@@ -29,7 +29,7 @@ inline std::vector<uint8_t> bootRomBytes() {
 // Boots a factory disk image (the OS auto-loads the lower sound) until it has
 // settled, and returns the machine state at that point. Settled = the drive
 // motor is off, the display has been lit for a second and no sector has been
-// read for two (docs/hardware/boot-rom.md 13.5). SND-A01 settles at 14.6 s
+// read for two (docs/hardware/boot-rom.md 13.5). SND-A01 settles at 17.7 s
 // (13.6); capped at 90 s of emulated time.
 struct Booted {
   std::vector<uint8_t> state;
@@ -38,7 +38,7 @@ struct Booted {
 
 // Runs a powered-on machine until it has settled (the rule above).
 inline double settleBoot(mirage::Machine& m) {
-  const uint64_t second = mirage::kCpuClockHz;
+  const uint64_t second = mirage::kBusClockHz;
   const uint64_t start = m.cycles();
   uint64_t lastSectors = m.fdc().sectorsRead(), quiet = 0, lit = 0;
   for (uint64_t t = 0; t < 9000; ++t) {
@@ -85,7 +85,7 @@ inline std::unique_ptr<mirage::Machine> bootedMachine(const std::string& image) 
 // ---- driving the OS from the panel -----------------------------------------
 
 inline void runSeconds(mirage::Machine& m, double s) {
-  m.runCycles(uint64_t(s * double(mirage::kCpuClockHz) + 0.5));
+  m.runCycles(uint64_t(s * double(mirage::kBusClockHz) + 0.5));
 }
 
 // Presses each key in turn: down for holdS, up, then gapS before the next.
@@ -118,7 +118,7 @@ inline mirage::DisplayState showParameter(mirage::Machine& m, int number) {
 
 // Runs until the drive has been idle for 2 s, at most 60 s; REQUIREs it got there.
 inline void runUntilDriveIdle(mirage::Machine& m) {
-  const uint64_t tick = mirage::kCpuClockHz / 100;
+  const uint64_t tick = mirage::kBusClockHz / 100;
   int idle = 0;
   for (int t = 0; t < 6000 && idle < 200; ++t) {
     m.runCycles(tick);

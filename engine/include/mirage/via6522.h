@@ -6,9 +6,9 @@
 
 namespace mirage {
 
-// MOS 6522 VIA, clocked at the CPU E clock (Phi2).
+// MOS 6522 VIA, clocked by CAS, 2 MHz (Phi2; twice the CPU's E clock).
 //
-// Timers use the datasheet timing rounded to whole E cycles: a T1/T2 one-shot
+// Timers use the datasheet timing rounded to whole Phi2 cycles: a T1/T2 one-shot
 // sets its flag N+2 cycles after the counter load, and a T1 free-run period is
 // N+2 cycles (so latch 0 gives a PB7 square wave at Phi2/4).
 //

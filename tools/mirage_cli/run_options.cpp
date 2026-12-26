@@ -35,7 +35,7 @@ std::optional<unsigned> parseUint(std::string_view s, unsigned max, int base) {
   return unsigned(v);
 }
 
-uint64_t toCycles(double seconds) { return uint64_t(seconds * kCpuClockHz + 0.5); }
+uint64_t toCycles(double seconds) { return uint64_t(seconds * kBusClockHz + 0.5); }
 
 // Splits "a<sep>b" at the last sep.
 bool splitLast(std::string_view s, char sep, std::string_view& a, std::string_view& b) {
@@ -344,7 +344,7 @@ void runSchedule(Machine& m, const RunOptions& o,
   // frame boundary; framesDone counts the frames rendered so far.
   uint64_t framesDone = 0;
   const auto framesAt = [&o](uint64_t cycle) {
-    return uint64_t(double(cycle) * o.rate / kCpuClockHz + 0.5);
+    return uint64_t(double(cycle) * o.rate / kBusClockHz + 0.5);
   };
   // The input jack: the AudioIn event now playing (index into o.events; -1 =
   // none yet, so nothing is plugged in), the next sample of its file, and the

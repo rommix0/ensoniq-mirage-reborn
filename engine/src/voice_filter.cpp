@@ -11,10 +11,10 @@ namespace {
 
 // --- The CV mappings (filters.md section 5) ----------------------------------
 // The ROM's calibration $F571 accepts a self-oscillation whose four periods
-// take 129-132 passes of a 50 E-cycle loop (plus 68 cycles of call overhead):
-// 4 / ((130.5 * 50 + 68) / 2 MHz) = 1213 Hz. The OS stores B - $7A, so $7A is
+// take 129-132 passes of a 50-cycle loop (plus 68 cycles of call overhead):
+// 4 / ((130.5 * 50 + 68) / 1 MHz) = 606.7 Hz. The OS stores B - $7A, so $7A is
 // the CV it expects a nominal filter to need for that frequency.
-constexpr double kCalibrationHz = 1213.0;
+constexpr double kCalibrationHz = 606.7;
 constexpr int kCalibrationCv = 0x7A;
 constexpr double kCvStepsPerOctave = 24.0;
 // CEM3328: oscillation needs about 3.2 V of the 0-5 V resonance range.

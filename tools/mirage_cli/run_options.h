@@ -16,7 +16,7 @@ class Machine;
 
 namespace mirage::cli {
 
-// One scheduled action of `mirage_cli run`, at an E-cycle count from power-on.
+// One scheduled action of `mirage_cli run`, at a tick count from power-on.
 struct RunEvent {
   enum class Kind : uint8_t { TraceOn, KeyDown, KeyUp, Midi, Import, AudioIn };
   uint64_t cycle = 0;

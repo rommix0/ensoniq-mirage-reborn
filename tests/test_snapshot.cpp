@@ -27,7 +27,7 @@ using mirage_test::bootRomBytes;
 
 namespace {
 
-constexpr uint64_t kSecond = kCpuClockHz;
+constexpr uint64_t kSecond = kBusClockHz;
 constexpr double kHost = 48000;
 constexpr const char* kImage = "SND-A01.img";
 

@@ -137,12 +137,15 @@ is written for exactly that:
 The model (`Doc5503::read`): the input (`adcRead`) is sampled when a conversion starts; a read
 returns the stored result, first taking the pending sample as the result if 26 input clocks
 (3.25 µs at 8 MHz) have passed. Power-on result `$80`. **Does it matter?** For the calibration,
-no: its reads are 25 µs apart, so each sees the value from one pass earlier, a constant lag that
+no: its reads are 50 µs apart, so each sees the value from one pass earlier, a constant lag that
 cancels in a period measurement. For the wheel code it does: without it the first read after a
 mux change would return the new input and the OS's dummy reads would be pointless; with it the
 dummy read discards the previous channel's value, as the OS intends. "26 cycles" is read as 26
-DOC input clocks (**model choice**); 26 µs (26 oscillator slots) is ruled out because the
-calibration loop reads every 25 µs and could then never complete a conversion.
+DOC input clocks (**model choice**). **Open:** it may instead mean 26 µs (26 E cycles or oscillator
+slots). That was once ruled out because the calibration loop seemed to read every 25 µs, but at the
+real 1 MHz CPU clock it reads every 50 µs, and no `$ECE2` loop examined here reads faster than
+28 µs. The OS's 33-cycle delay and the guide's 30 µs minimum sample time would fit 26 µs well. The
+results would be the same for all of these loops, so the model is unchanged.
 
 ### 3.3 Sampling from the audio input (Plan 4)
 
@@ -168,10 +171,10 @@ grounded; every VCF takes its DOC channel on `IN` (VCF8: AF8, DOC channel 7). Al
   includes the compressor's make-up gain (**inferred**). Absolute levels (jack volts to A/D
   codes) are not on the sheet.
 - The jack is fed to filter 8 only while PB3:PB2 is 0 or 1. **OS 3.2 mux timeline** (probe,
-  SND-A01): `$F0F9` mux 0 at power-on; `$B937` mux 2 and `$905A` mux 3 at 5.17 s; `$F54B`
-  (ROM `$F541`) mux 0 at 5.18 s, held through the lower-sound load; from the main loop
-  (12.56 s) `$9042`/`$905A` alternate 2 and 3 every pass, for good. In 5 s of idle play every
-  conversion was mux 2 or 3 (990 each). So in normal play the jack is disconnected; it reaches
+  SND-A01): `$F0F9` mux 0 at power-on; `$B937` mux 2 and `$905A` mux 3 at 7.69 s; `$F54B`
+  (ROM `$F541`) mux 0 just after, held through the lower-sound load; from the main loop
+  (15.7 s) `$9042`/`$905A` alternate 2 and 3 every pass, for good. In 5 s of idle play every
+  conversion was mux 2 or 3. So in normal play the jack is disconnected; it reaches
   filter 8 at mic gain only during boot until the main loop starts, and for one main-loop pass
   after a sampling run (`$9F6F` → `$F541` writes ORB `$30`).
 - **OS 3.2 selects mux 1 only at `$9704`**, inside the sampling set-up. Every other ORB write
@@ -182,7 +185,7 @@ grounded; every VCF takes its DOC channel on `IN` (VCF8: AF8, DOC channel 7). Al
 
 | Param | Byte | Stored | Default | Use |
 |---|---|---|---|---|
-| 73 Sample Time | `<$17` | the value, µs | 34 (`$22`) | VIA T1 latch = 2·(p73 − 1) → period 2·p73 E cycles = p73 µs; 34 → 29.41 kHz |
+| 73 Sample Time | `<$17` | the value, µs | 34 (`$22`) | VIA T1 latch = 2·(p73 − 1) → period 2·p73 Φ2 cycles = p73 µs; 34 → 29.41 kHz |
 | 74 Input Filter | `<$18` | 2 × value | 80 (`$A0`) | filter 8 cutoff CV = `<$18` + `[$B283]` + `$5B`, `$FF` if it carries; 80 → `$FB` |
 | 75 Line/Mic | `<$19` | 0 = off (**mic**), 1 = on (line) | off | `<$19` = 0 → mux 0, else mux 1 |
 | 76 Threshold | `<$1A` | 2 × value | 24 (`$30` = 48) | trigger when \|code − `$80`\| ≥ `<$1A` |
@@ -197,18 +200,18 @@ it). `$B283` is filter 8's calibration offset (`$B068 + 7 * $4D`, section 4).
 
 1. **Sample Lower** (key code `$13`; Sample Upper is `$12`): `$949B-$94B7` sets `<$A4` = 0
    (lower; upper sets 1), the display blinks "SL" (`6D 38`) for a 1000-tick countdown
-   (`<$34`, `$94C1-$94D0`), **2.53 s**.
+   (`<$34`, `$94C1-$94D0`), **2.57 s** after the key.
 2. `$9F60`: interrupts masked (`ORCC #$50`) for the whole run; ROM `$F1BB` halts **all 32 DOC
    oscillators** (control `$63` = halt, IE off; pointers `$10`) and drains the IRQ FIFO; ROM
    `$F541` disables VIA interrupts, resets the ACIA, ORB `$30`. DOC channel sums measured 0 for
    the whole run: channel 7 plays nothing, only the jack drives filter 8.
 3. `$9700-$9741`: ORB `$14` (mux 1, motor off); `$AE17` clears all 16 CVs; filter 8 cutoff and
-   resonance as above (`$9742`); 8 ms settle (`$F0A7`, Y = 1000); mux 0 if p75 = off (`$9722`);
+   resonance as above (`$9742`); 16 ms settle (`$F0A7`, Y = 1000); mux 0 if p75 = off (`$9722`);
    `$9858` remembers the two bank values (`<$9B` = mux bits + quarter 0 or 2, `<$9C` = +1);
    VIA T1 latch = 2·(p73 − 1), ACR `$4C` (T1 free-running, **no PB7 output**, so no MIDI clock),
    IER `$C0` (T1 IRQ enabled, masked in the CPU).
-4. **Level-detect mode** from **+2.55 s** after the key: loop `$94D8-$94FA`. Each pass
-   (about 1.8 ms) `$974E` refreshes filter 8's CVs, does one discarded `$ECE2` read and 20
+4. **Level-detect mode** from **+2.60 s** after the key: loop `$94D8-$94FA`. Each pass
+   (about 1.0 ms) `$974E` refreshes filter 8's CVs, does one discarded `$ECE2` read and 20
    counted reads (`$977B`: B = \|code − `$80`\|), then lights one segment on **both** digits
    (port A = code, PA3 = PA4 = 0): **top bar** `01` if ≥ 3 reads were ≥ `$7F` (clip), else
    **middle bar** `40` if ≥ 3 reached the threshold, else **bottom bar** `08` if ≥ 3 were ≥ 8
@@ -221,25 +224,24 @@ it). `$B283` is filter 8's calibration offset (`$B068 + 7 * $4D`, section 4).
    pages (`$0F,X`); for the defaults: quarter 0 from `$0000`, then quarter 1 up to `$7FF0`.
    The end page is patched into the loop's `CMPX` (`$9847`). **Wave RAM is not touched before
    the trigger** (probe: 0 bytes changed 0.5 s after Enter).
-6. **Waiting for the threshold** `$9802-$9817`: an unpaced loop of `$977B` reads (one per 56 E
-   cycles, 18,080 reads in 0.51 s) until one read has \|code − `$80`\| ≥ `<$1A`. p76 = 0 triggers
+6. **Waiting for the threshold** `$9802-$9817`: an unpaced loop of `$977B` reads (one per 56 CPU
+   cycles) until one read has \|code − `$80`\| ≥ `<$1A`. p76 = 0 triggers
    on the first read. Y starts at 1 (`LDY #$0001`, `$9807`) and each pass does `LEAY +1,Y` first, so it
    takes the values 2..65,535 (the `BNE` at `$980D` falls through at 0): **65,534 polls**, no trigger in
-   **1.84 s** (65,534 x 56 E cycles) → return 1 → "nS" (`54 6D`)
-   blinks (`$9512`), back to normal play. (The guide says "about six seconds"; the loop at 2 MHz
-   gives 1.84 s.) The display is not driven here, so it goes blank.
+   **3.67 s** (65,534 x 56 µs) → return 1 → "nS" (`54 6D`)
+   blinks (`$9512`), back to normal play. (The guide says "about six seconds"; the loop at 1 MHz
+   gives 3.67 s.) The display is not driven here, so it goes blank.
 7. **Recording** `$9819-$9851`: port A = 6 (`$981B`: middle bar on both digits, driven
    **statically** for the whole recording, as the guide says, "the middle bar should go on ...
    and stay on for about two seconds"). Then per sample: `SYNC` (masked T1 IRQ), `LDB $E204`
    (clears T1's flag), `LDB $ECE2`, 0 → 1 (0 is the DOC's end marker), `STB ,X+`. **One `$ECE2`
-   read per T1 period**: probe, 65,520 reads all exactly **68 E cycles** apart at p73 = 34. At
+   read per T1 period**: probe, 65,520 reads all exactly **34 µs** apart at p73 = 34. At
    `$8000` the bank switches (`$9837`: ORB = `<$9C`, mux bits kept), X = 0. The triggering read is
    not stored; each stored byte is the conversion the previous read started (section 3.2).
 8. **End** `$984B`: 16 zero bytes (`$FFF0-$FFFF` of the half), `$9941` (wavesample
    bookkeeping), return 0 → `$9F6F`: ORB `$30` (mux 0), T2/IER restored, ACR `$CC`, T1 latch 0
    (MIDI clock back), interrupts on; the display becomes steady `6D 71` ("SF" in the probe's
-   decoding). Probe, trigger at once: recording **2.228 s** (65,520 × 34 µs), end at Enter +
-   2.738 s, display `6D 71` from +2.76 s.
+   decoding). Probe: recording **2.228 s** (65,520 × 34 µs) from the trigger.
 
 **Where it writes (lower, p77 off):** wave RAM `$00000-$0FFEF` (65,520 bytes, quarters 0 and 1
 through the `$0000-$7FFF` window), `$0FFF0-$0FFFF` = 0. Upper (`<$A4` = 1, from the code, not
@@ -294,7 +296,7 @@ host samples -> sanitise -> inputResampler_ (host rate -> DOC scan rate) -> one 
   kernel reach (32 scans of input: 53 host samples at 48 kHz, 32 at host rates below the scan
   rate; `StreamResampler::reach`) already pushed beyond the position or it starves. A plug-in
   therefore pre-rolls zeros: the reach for the slowest DOC scan rate (29,411.76 Hz, 32
-  oscillators) plus a margin for the CPU's instruction overshoot (up to 64 cycles, so
+  oscillators) plus a margin for the CPU's instruction overshoot (up to 64 ticks, so
   `ceil(64 x hostRate / 2 MHz) + 2` host samples: 4 at 48 kHz, 15 at 384 kHz). The delay is then the same from the first sample on
   and independent of what the DOC is doing when the jack is plugged in (the OS enables its
   oscillators a moment after boot starts: a pre-roll sized from the instantaneous scan rate
@@ -326,7 +328,7 @@ host samples -> sanitise -> inputResampler_ (host rate -> DOC scan rate) -> one 
   rate change are all inside the audited loop).
 
 **Not modelled, noted for the display:** port A = 6 drives the middle bars statically, but the
-panel model only lights a segment for 35 ms after a port A write (`Panel::portAWritten`), so in
+panel model only lights a segment for 45 ms after a port A write (`Panel::portAWritten`), so in
 the emulator the display goes blank during the recording instead of showing "- -".
 
 **MASOS** (RAM after boot, `$96C2-$9718`, loop `$9852`): same mux bits (`$14`; `$10` if `<$19` = 0),
@@ -347,16 +349,42 @@ result).
 2. B = `$B0`. Loop: set resonance `$FF`, cutoff B (`$F5DC`); one wait (`$F5BE`) to synchronise;
    Y = 0; four waits. A wait (`$F5BE`) loops until the A/D reads ≥ `$90`, then until it reads
    ≤ `$70`: one period of the oscillation. Every pass rewrites the CVs (`BSR $F5DC`) and
-   increments Y; a pass is 50 E cycles (25 µs); a wait also ends if Y wraps.
-3. Y = 0 (no oscillation) or Y ≥ `$FA0` (below 40 Hz): give up. Y ≥ `$85`: B+1 and measure
+   increments Y; a pass is 50 CPU cycles (50 µs); a wait also ends if Y wraps.
+3. Y = 0 (no oscillation) or Y ≥ `$FA0` (below 20 Hz): give up. Y ≥ `$85`: B+1 and measure
    again. Y ≤ `$80`: B−1 and measure again. Y in `$81-$84`: done.
 4. Store B − `$7A` at `$18,U` (signed). Cutoff 0, resonance 0. OS `$8CB0` adds this byte, sign
    extended, into the cutoff CV of every note on that voice (`LDB $16,Y; SEX; ADDB ...`), so `$7A`
    is the CV the OS expects a nominal filter to need.
 
 **Target frequency.** Four periods = 50 Y + 68 cycles (the call overhead of four `BSR $F5BE`),
-so Y = 130.5 means 4 / ((130.5 * 50 + 68) / 2 MHz) = **1213 Hz**, and the accepted window
-`$81-$84` is 1199-1227 Hz. The model therefore puts CV `$7A` at 1213 Hz (section 5).
+so Y = 130.5 means 4 / ((130.5 * 50 + 68) / 1 MHz) = **606.7 Hz**, and the accepted window
+`$81-$84` is 600-614 Hz. The model therefore puts CV `$7A` at 606.7 Hz (section 5). Until
+2026-12-26 this was 1213 Hz, an octave too high, because the CPU ran at 2 MHz
+(`clocks-and-midi.md`); every filter cutoff moved down with it.
+
+**Checked against other evidence (2026-12-26).** The loop is decisive: the OS measures each filter
+and stores the offset that brings it to this frequency, so a working Mirage has 606.7 Hz (600-614)
+at `$7A` whatever its parts' tolerances. Two independent sources agree with it and not with 1213 Hz:
+
+- Musician's manual, parameter 36: "from 50 Hz (VALUE 0) TO 15KHz (VALUE 99)". The OS stores 2 x
+  the value and adds 2 x parameter 70 (normally 20, Advanced Sampler's Guide), so with no tracking
+  the CV runs from 40 to 238. That is 57 Hz-17.3 kHz here (114 Hz-34.6 kHz with 1213). The manual's
+  two figures imply 526-534 Hz at `$7A`, about 2 semitones below the loop.
+- The 1985 schematic (R121 27K, R118 160K to -8 V, R120 1K, R117 200K, 0.033 uF) with the CEM3328
+  data sheet's typical values gives 510-630 Hz at `$7A` before calibration (**inferred**: the
+  frequency follows the reference current). Early 1985 boards have other values (R118/R120 table on
+  the 1984 sheet) and come out near 230-290 Hz; the stored offset corrects them.
+
+Two sources do not fit: the Advanced Sampler's Guide's input-filter table (p74 80 = 7071 Hz, CV `$FB`)
+would need 36 CV steps per octave, outside the data sheet's range, and the filter tune disk's sheet
+says "1kHz", which this ROM loop cannot give at a 1 MHz clock.
+
+**Open: the slope, not the reference.** The OS and the manual treat 24 CV steps as an octave, but the
+schematic with the typical 20 mV/octave gives about 28 (26-30 over the data sheet's range; about 26
+with 1.1K for R120). At 28, `$7A` would not move, but bright settings would be darker (CV 204: 4.5
+instead of 6.5 kHz; `$FF`: 16 instead of 28 kHz, and the guide's figure does say 16 kHz). Only a
+measurement on a real Mirage can settle it. **Ruled (owner, 2026-12-26, after comparing
+renders of both):** keep 24, as the OS and the manual have it, unless such a measurement turns up.
 
 **Convergence.** One CV step changes Y by about 130.5 × (1 − 2^(−1/24)) = 3.7 counts, less than
 the 4-count window, so the walk from `$B0` cannot step over the window. (A mapping with fewer
@@ -374,7 +402,9 @@ The 8 model filters are identical, so the results are too. Real CEM3328s spread 
 (data sheet: initial frequency 260-470 Hz), which would give offsets of about ±8; no spread is
 modelled.
 
-**Timing (SND-A01).** OS entry `$800E` at 6.25 s; calibrations end at 6.390, 6.525, 6.667,
+**Timing (SND-A01).** Now (cumulative FDC layout, 1 MHz CPU): OS entry at 5.52 s, about 0.27 s per
+filter, last calibration at 7.69 s, display steady at 15.7 s (boot-rom.md 13.6). The rest of this
+paragraph is history, measured with the CPU at 2 MHz. OS entry `$800E` at 6.25 s; calibrations end at 6.390, 6.525, 6.667,
 6.810, 6.946, 7.085, 7.223 and 7.358 s (about 0.14 s each: 0.1 s for the oscillation to grow
 from the input noise, then about 45 measurements walking B from `$B0` to `$7A`); pitch-wheel
 centre `$B935`, then the main loop `$B900` at **7.36 s** (cycle 14,717,124). Before Task 11 this
@@ -392,11 +422,11 @@ the OS does not disagree with `$80`.
 
 ## 5. The CV mappings (`voice_filter.cpp`, the only place they live)
 
-- **Cutoff:** `cutoffHzFromCv(cv) = 1213 * 2^((cv - $7A) / 24)`: exponential (the CEM3328's
-  20 mV/octave scale behind a DAC and divider), 24 steps per octave, 35.8 Hz at `$00`, 1213 Hz at
-  `$7A`, 20 kHz at `$DB`; clamped to 0.45 × the scan rate (13.2 kHz) in the filter. The 1213 Hz
+- **Cutoff:** `cutoffHzFromCv(cv) = 606.7 * 2^((cv - $7A) / 24)`: exponential (the CEM3328's
+  20 mV/octave scale behind a DAC and divider), 24 steps per octave, 17.9 Hz at `$00`, 606.7 Hz at
+  `$7A`, 10 kHz at `$DB`, 20 kHz at `$F3`; clamped to 0.45 × the scan rate (13.2 kHz) in the filter. The 606.7 Hz
   anchor comes from the calibration (section 4); 24 steps per octave is a **model choice** that
-  covers about 36 Hz-20 kHz and keeps the calibration's convergence margin.
+  covers about 18 Hz-20 kHz and keeps the calibration's convergence margin.
 - **Resonance:** `resonanceFromCv(cv) = 1 - (1 - cv/255)^3`, a reverse-audio taper (data sheet:
   finer resolution at high resonance). The filter's feedback is 4.2 × this, so oscillation
   (feedback 4) starts at CV 162.6 = 3.19 V of the 0-5 V range (data sheet: 3.2 V typical).
@@ -428,7 +458,7 @@ before Task 11, 1.38-1.45 s after (8 filters × 29.4 kHz, plus the A/D path).
 ## 8. Audio output (`Machine::render`, Task 12)
 
 `render(out, frames, hostRate)` runs the machine for exactly `frames / hostRate` seconds (the
-fractional E cycles are carried between calls; `runCycles` credits its overshoot, so the long-run
+fractional ticks are carried between calls; `runCycles` credits its overshoot, so the long-run
 total is exact) and returns mono samples at `hostRate`:
 
 ```
@@ -454,6 +484,6 @@ voice mix (once per DOC scan) -> DC blocker -> x kOutputGain -> StreamResampler 
 - **State:** resampler, DC blocker, the cycle fraction and the undelivered samples are part of
   `saveState()` (after the filter bank). Mix made by `runCycles()` outside `render()` is not
   resampled.
-- **What it sounds like:** the boot calibration (6.26-7.57 s on SND-A01) is audible as eight
-  filter self-oscillation tones, RMS 0.13, peak 0.29; the model does not mute the output
+- **What it sounds like:** the boot calibration (5.5-7.7 s on SND-A01) is audible as eight
+  filter self-oscillation tones, RMS 0.15, peak 0.30; the model does not mute the output
   during it. After boot the noise floor is below 1e-3 RMS.

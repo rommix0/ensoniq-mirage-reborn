@@ -17,7 +17,7 @@ using namespace mirage;
 
 namespace {
 
-constexpr uint32_t kRev = kDiskIndexCycles;  // one revolution, 400000 E cycles
+constexpr uint32_t kRev = kDiskIndexCycles;  // one revolution, 400000 ticks
 
 // Sector (3, 2) holds i & 0xFF; everything else is zero.
 DiskImage makeDisk() {
@@ -35,7 +35,7 @@ struct Rig {
     fdc.setDisk(&disk);
     fdc.setMotor(true);
   }
-  // Ticks until the command ends; returns the E cycles it took (or `limit`).
+  // Ticks until the command ends; returns the ticks it took (or `limit`).
   uint64_t runIdle(uint64_t limit = 8ull * kRev) {
     uint64_t n = 0;
     while (fdc.busy() && n < limit) {

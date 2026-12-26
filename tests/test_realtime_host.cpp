@@ -316,7 +316,7 @@ TEST_CASE("host process allocates nothing after prepare", "[assets]") {
         REQUIRE(host.postKey(PanelKey::Cancel, true));
         REQUIRE(host.postKey(PanelKey::Cancel, false));  // deferred release
         break;
-      case 15:
+      case 28:
         REQUIRE(host.status().driveActive);  // the ROM is loading the OS: refused
         REQUIRE(host.postWaveWrite(std::move(busyWrite)));
         break;
@@ -356,7 +356,7 @@ TEST_CASE("host process allocates nothing after prepare", "[assets]") {
   CHECK(frees == 0);
   // The paths really ran: the ROM read the disk, and every disk came back.
   CHECK(sectorsRead > 0);
-  CHECK(host.status().cycles < 11 * kMax * kCpuClockHz / 44100);  // restarted at block 90
+  CHECK(host.status().cycles < 11 * kMax * kBusClockHz / 44100);  // restarted at block 90
   REQUIRE(returned.size() == 3);
   CHECK(returned[0].disk.get() == rawA01);
   CHECK(returned[0].why == DiskReturn::Ejected);
@@ -1306,7 +1306,7 @@ TEST_CASE("fast-forward: offline fast-forward stops at the cap") {
   host.setOffline(true);
   FfDriver d(host);
   d.step();  // runs the first instructions normally, or already fast-forwards
-  const uint64_t frameCycles = kFfBlock * kCpuClockHz / 48000 + 64;
+  const uint64_t frameCycles = kFfBlock * kBusClockHz / 48000 + 64;
   for (int i = 0; i < 2; ++i) {
     const uint64_t before = host.status().cycles;
     const float peak = d.step();

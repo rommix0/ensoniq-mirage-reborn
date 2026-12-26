@@ -167,12 +167,12 @@ juce::MemoryBlock loadRom(const juce::File& romFile) {
   return rom;
 }
 
-// SND-A01 booted headless to 16 s: its first sound is playable.
+// SND-A01 booted headless to 19 s: its first sound is playable.
 std::vector<uint8_t> bootSnapshot(std::span<const uint8_t> romBytes, const juce::File& diskFile) {
   mirage::Machine m(romBytes);
   m.insertDisk(mirage::DiskImage::loadFile(diskFile.getFullPathName().toStdString()));
   m.powerOn();
-  m.runCycles(16 * mirage::kCpuClockHz);
+  m.runCycles(19 * mirage::kBusClockHz);
   return m.saveState();
 }
 
@@ -232,7 +232,7 @@ void run(const juce::File& pluginFile, const juce::File& romFile, const juce::Fi
     pass("state before prepareToPlay (" + juce::String(juce::roundToInt(ms)) + " ms)");
   }
 
-  // 3. SND-A01 booted headless to 16 s, restored into the plugin.
+  // 3. SND-A01 booted headless to 19 s, restored into the plugin.
   const auto booted = bootSnapshot(romBytes, diskFile);
   setState(*a, snapshotBlob(booted));
 
@@ -387,7 +387,7 @@ bool rowPainted(const juce::Image& img, int y) {
   return black * 20 < img.getWidth();
 }
 
-// The editor of an instance restored as in run() (SND-A01 at 16 s), with the
+// The editor of an instance restored as in run() (SND-A01 at 19 s), with the
 // disk's identity (a temporary copy named SND-A01.img), on the desktop with
 // one pixel on screen and sized to 1200 px wide. Its capture is written to `png`.
 void editorPng(const juce::File& pluginFile, const juce::File& romFile, const juce::File& diskFile,
@@ -543,7 +543,7 @@ void midiOut(const juce::File& pluginFile) {
   size_t got = 0;
   double worst = 0;
   // Every byte's time, and a tenth of a second more.
-  const auto blocks = (int)(((double)sent * kByteCycles / mirage::kCpuClockHz + 0.1) * kRate / kBlock);
+  const auto blocks = (int)(((double)sent * kByteCycles / mirage::kBusClockHz + 0.1) * kRate / kBlock);
   for (int block = 0; block < blocks; ++block) {
     buf.clear();
     midi.clear();
@@ -561,7 +561,7 @@ void midiOut(const juce::File& pluginFile) {
                 at + ")");
       // When its last byte was sent, as a sample: within 2 ms (a byte takes
       // 0.32 ms; the output resampler's delay is about 1 ms).
-      const double want = (double)(e.lastByte + 1) * kByteCycles / mirage::kCpuClockHz * kRate;
+      const double want = (double)(e.lastByte + 1) * kByteCycles / mirage::kBusClockHz * kRate;
       const double off = std::abs((double)block * kBlock + m.samplePosition - want);
       worst = std::max(worst, off);
       check(off < 0.002 * kRate, "message " + juce::String((int)got) + " is " + juce::String(off, 1) +

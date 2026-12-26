@@ -6,7 +6,7 @@ namespace {
 constexpr uint8_t kIfrT1 = 0x40, kIfrT2 = 0x20, kIfrSr = 0x04;
 constexpr uint8_t kIfrCb = 0x18, kIfrCa = 0x03;  // CB1/CB2 and CA1/CA2 flags
 constexpr uint8_t kAcrT1Free = 0x40, kAcrPb7 = 0x80, kAcrT2Count = 0x20;
-// Timers time out N+2 E cycles after the load (datasheet N+1.5, rounded).
+// Timers time out N+2 Phi2 cycles after the load (datasheet N+1.5, rounded).
 constexpr uint32_t kTimerOverhead = 2;
 }  // namespace
 

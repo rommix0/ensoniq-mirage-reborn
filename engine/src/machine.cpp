@@ -15,10 +15,10 @@ namespace {
 constexpr uint16_t kSampleWindowEnd = 0x8000;  // $0000-$7FFF
 constexpr uint16_t kRamBase = 0x8000, kExpBase = 0xC000, kIoBase = 0xE000, kRomBase = 0xF000;
 constexpr uint32_t kQuarter = 0x8000;
-// E cycles per MIDI byte on the wire (640 at 2 MHz).
-constexpr uint64_t kMidiByteCycles = uint64_t(kMidiByteSeconds * kCpuClockHz + 0.5);
+// Ticks per MIDI byte on the wire (640 at 2 MHz).
+constexpr uint64_t kMidiByteCycles = uint64_t(kMidiByteSeconds * kBusClockHz + 0.5);
 // loadState bounds. A run overshoots its request by less than one instruction
-// (the longest is about 20 cycles); a queued MIDI byte may be due no more than
+// (the longest is about 20 CPU cycles, 40 ticks); a queued MIDI byte may be due no more than
 // this many cycles in the past.
 constexpr uint32_t kMaxCredit = 64;
 constexpr uint64_t kMidiBehindSlack = 64;
@@ -54,7 +54,7 @@ constexpr size_t kJackChunk = 64;
 // kMaxCredit cycles, so a time, not a sample count: 1.5 host samples at 48 kHz,
 // 12.3 at 384 kHz) plus two samples of rounding.
 size_t jackPreroll(double hostRate) {
-  const double margin = std::ceil(double(kMaxCredit) * hostRate / double(kCpuClockHz)) + 2.0;
+  const double margin = std::ceil(double(kMaxCredit) * hostRate / double(kBusClockHz)) + 2.0;
   return size_t(double(StreamResampler::reach(hostRate, kSlowestScanRate)) + margin);
 }
 
@@ -159,10 +159,10 @@ void Machine::runCycles(uint64_t eCycles) {
     if (trace_) [[unlikely]] {
       if (!cpu_.waiting()) trace_(cpu_.regs().pc, cpu_.regs());
     }
-    const int c = cpu_.step();
-    cycles_ += uint64_t(c);
-    done += uint64_t(c);
-    tickDevices(uint32_t(c));
+    const uint32_t c = uint32_t(cpu_.step()) * kTicksPerCpuCycle;
+    cycles_ += c;
+    done += c;
+    tickDevices(c);
   }
   credit_ = uint32_t(done - eCycles);
 }
@@ -170,7 +170,7 @@ void Machine::runCycles(uint64_t eCycles) {
 void Machine::updateGate() {
   if (!muteArmed_) return;
   const uint16_t pc = cpu_.regs().pc;
-  const float scan = float(double(kCpuClockHz) / doc_.sampleRate());  // cycles per scan
+  const float scan = float(double(kBusClockHz) / doc_.sampleRate());  // cycles per scan
   if (pc >= muteFirst_ && pc <= muteLast_) {
     gateHolding_ = true;
     gateLastInCycle_ = cycles_;
@@ -280,7 +280,7 @@ void Machine::render(const float* in, float* out, size_t frames, double hostRate
     jack_ = 0.0f;
     inputResampler_.reset();
   }
-  renderCycleFrac_ += double(frames) * double(kCpuClockHz) / hostRate;
+  renderCycleFrac_ += double(frames) * double(kBusClockHz) / hostRate;
   const double whole = std::floor(renderCycleFrac_);
   renderCycleFrac_ -= whole;
   rendering_ = true;
@@ -381,14 +381,14 @@ void Machine::ioWrite(uint16_t addr, uint8_t value) {
 }
 
 void Machine::tickDevices(uint32_t cycles) {
-  via_.tick(cycles);  // Phi2 = the CPU E clock
+  via_.tick(cycles);  // Phi2 = CAS
   wd_.tick(cycles);
   acia_.tick(cycles, cycles_);  // cycles_ already includes this step
-  // The DOC runs on the master clock: E cycles x kMasterClockHz / kCpuClockHz,
+  // The DOC runs on the master clock: ticks x kMasterClockHz / kBusClockHz,
   // remainder carried.
   const uint64_t master = masterRem_ + uint64_t(cycles) * kMasterClockHz;
-  doc_.tickMasterClocks(uint32_t(master / kCpuClockHz));
-  masterRem_ = uint32_t(master % kCpuClockHz);
+  doc_.tickMasterClocks(uint32_t(master / kBusClockHz));
+  masterRem_ = uint32_t(master % kBusClockHz);
   updateIrq();
   updateNmi();
   // One tick is a single instruction, far shorter than a MIDI byte, so at most
@@ -584,7 +584,7 @@ void Machine::loadState(std::span<const uint8_t> data) {
     via_.load(r);
     doc_.load(r);
     masterRem = r.u32();
-    if (masterRem >= kCpuClockHz) throw StateError("machine: bad DOC clock remainder");
+    if (masterRem >= kBusClockHz) throw StateError("machine: bad DOC clock remainder");
     filters_.load(r);
     loadAudio(r);
     loadJack(r);

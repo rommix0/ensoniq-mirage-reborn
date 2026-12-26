@@ -20,12 +20,12 @@ namespace mirage {
 // into it at once (TDRE=1 again) and onTransmit(byte, cycle) fires: the byte is
 // then on the wire for kByteCycles. A write while TDRE=0 replaces the held byte,
 // which is lost, as on hardware. The TX interrupt (CR6:5 = 01) follows TDRE.
-// tick() advances the shifter; `now` is the host's E-cycle count at the end of
+// tick() advances the shifter; `now` is the host's tick count at the end of
 // the ticked span and stamps each onTransmit (a write is stamped with the `now`
 // of the last tick). Master reset empties both registers.
 class Acia6850 {
  public:
-  // One MIDI byte (10 bits at 31,250 baud) is 320 us = 640 E cycles.
+  // One MIDI byte (10 bits at 31,250 baud) is 320 us = 640 ticks.
   static constexpr uint32_t kByteCycles = 640;
 
   void tick(uint32_t eCycles, uint64_t now);
@@ -51,7 +51,7 @@ class Acia6850 {
   bool rdrf_ = false, ovrn_ = false;
   uint8_t holdData_ = 0;
   bool holdFull_ = false;         // TDRE = !holdFull_
-  uint32_t shiftLeft_ = 0;        // E cycles until the shift register is idle
+  uint32_t shiftLeft_ = 0;        // ticks until the shift register is idle
   uint64_t now_ = 0;              // the host cycle at the last tick; not saved
 };
 
