@@ -44,6 +44,9 @@ then *Machine → Reset*. `Mirage guide.md` in the zip is the full guide.
 For the plugin, copy the `Mirage.vst3` folder into `C:\Program Files\Common Files\VST3` (or add the unzipped folder to your
 DAW's VST3 paths). `Mirage plugin guide.md` is its guide.
 
+On Linux, unpack `Mirage-<version>-linux-x64.tar.gz` and run `./Mirage`; the plugin
+goes in `~/.vst3`. 0.4.0 needs Ubuntu 24.04, Debian 13, Fedora 39 or newer.
+
 ## Building and testing
 
 You need Visual Studio 2019 (MSVC x64), CMake 3.20+ and git. Clone the disk
@@ -218,23 +221,21 @@ cp ../../docs/app.md "Mirage guide.md" && cp ../../docs/plugin.md "Mirage plugin
 cd .. && powershell -Command "Compress-Archive -Path Mirage-$V-win64 -DestinationPath Mirage-$V-win64.zip -Force"
 ```
 
-The Linux tarball is built in WSL on **Ubuntu 22.04** (glibc 2.35, GCC 11),
-not on a newer distro: Linux binaries only load where glibc and libstdc++ are
-at least as new as the build machine's, and a 24.04 build needs glibc 2.38,
-which Debian 12 and Ubuntu 22.04 don't have (the app exits at once and hosts
-can't load the plugin). A separate distro keeps the main one untouched:
+The Linux tarball is built in WSL on **Ubuntu 24.04** (glibc 2.39, GCC 13). Linux
+binaries only load where glibc and libstdc++ are new enough: this one needs glibc
+2.38 and GLIBCXX 3.4.32, so Ubuntu 24.04, Debian 13, Fedora 39 or newer. It does
+not start on Ubuntu 22.04 or Debian 12 (0.3.0 was built on 22.04 for them). The
+packages:
 
 ```
-wsl --import MirageBuild2204 C:\WSL\MirageBuild2204 ubuntu-jammy-wsl-amd64-ubuntu22.04lts.rootfs.tar.gz
-wsl -d MirageBuild2204 -u root -- apt-get install -y g++ cmake ninja-build git pkg-config libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxcomposite-dev libxss-dev
+sudo apt-get install -y g++ cmake ninja-build git pkg-config libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxcomposite-dev
 ```
 
-(the rootfs is from <https://cloud-images.ubuntu.com/wsl/jammy/current/>). Inside it,
-clone, then build with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` and the same three targets,
-and lay out `Mirage-$V-linux-x64` like the win64 folder (`Mirage`, `mirage_cli`,
-`Mirage.vst3` from `MiragePlugin_artefacts/Release/VST3`) and `tar -czf` it. Before
-uploading, check that nothing needs more than glibc 2.35 or GLIBCXX 3.4.30
-(Debian 12's libstdc++); the newest versions printed must not be higher:
+Clone inside WSL, build with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` and the same three
+targets, lay out `Mirage-$V-linux-x64` like the win64 folder (`Mirage`, `mirage_cli`,
+`Mirage.vst3` from `MiragePlugin_artefacts/Release/VST3`) and `tar -czf` it there, which
+keeps the files executable. This prints the newest versions the binaries need; if they
+change, update the paragraph above and "Running a release":
 
 ```
 for f in Mirage mirage_cli Mirage.vst3/Contents/x86_64-linux/Mirage.so; do objdump -T "$f" | grep -oE 'GLIBC(XX)?_[0-9.]+' | sort -uV | awk -F_ '{m[$1]=$0} END {for (k in m) print m[k]}'; done
