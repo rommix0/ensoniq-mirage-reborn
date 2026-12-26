@@ -498,7 +498,7 @@ reference moved down an octave with it (`docs/hardware/clocks-and-midi.md`,
 
 ### Check the built-in boot ROM (2026-12-26)
 
-**Status: to be run by the owner.** The recordings of notes and boot tones were
+**Status: passed.** The owner ran this checklist on 0.4.0 (2026-12-26). The recordings of notes and boot tones were
 accepted by ear on 2026-12-26; this covers what they could not.
 
 1. Move or rename every `mirage.bin` you have, then start `Mirage.exe`. It must
