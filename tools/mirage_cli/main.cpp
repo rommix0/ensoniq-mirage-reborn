@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "mirage/boot_rom.h"
 #include "mirage/clocks.h"
 #include "mirage/disasm6809.h"
 #include "mirage/disk_image.h"
@@ -24,10 +25,6 @@
 #include "mirage/wav_writer.h"
 #include "non_interactive.h"
 #include "run_options.h"
-
-#ifndef MIRAGE_ROM
-#error "MIRAGE_ROM must be defined by the build"
-#endif
 
 using namespace mirage;
 
@@ -50,8 +47,8 @@ int usage() {
       "                 [--wav out.wav --rate 48000] [--trace trace.txt [--trace-from T]]\n"
       "                 [--snapshot-out f] [--snapshot-in f] [--save-disk f]\n"
       "      Powers on and runs the machine headless for S emulated seconds\n"
-      "      (default 10); without --disk the drive is empty. --rom defaults to\n"
-      "      the build's MIRAGE_ROM (emulator/mirage.bin). Times T are\n"
+      "      (default 10); without --disk the drive is empty. --rom replaces\n"
+      "      the built-in boot ROM with a 4096-byte file. Times T are\n"
       "      seconds from power-on. NAME is a panel key in any case (LoadUpper,\n"
       "      K0..K9, Enter, Up, Down, Param, Value, Cancel, ...), held HOLD s\n"
       "      (default 0.1). --note sends note-on N VEL (channel 1) at T and\n"
@@ -185,8 +182,7 @@ void traceLine(std::ostream& out, Machine& m, uint16_t pc, const Regs& r) {
 }
 
 int run(int argc, char** argv) {
-  const std::string defaultRom = std::filesystem::path(MIRAGE_ROM).string();
-  auto parsed = cli::parseRunArgs(std::vector<std::string>(argv, argv + argc), defaultRom);
+  auto parsed = cli::parseRunArgs(std::vector<std::string>(argv, argv + argc), "");
   if (const auto* err = std::get_if<cli::RunArgsError>(&parsed)) {
     if (err->message.empty()) return usage();
     std::fprintf(stderr, "%s%s", err->message.c_str(),
@@ -204,7 +200,9 @@ int run(int argc, char** argv) {
     return 1;
   }
 
-  const std::vector<uint8_t> rom = readAll(o.rom);
+  const auto builtIn = builtInBootRom();
+  const std::vector<uint8_t> rom =
+      o.rom.empty() ? std::vector<uint8_t>(builtIn.begin(), builtIn.end()) : readAll(o.rom);
   if (rom.size() != Machine::kBootRomSize) {
     std::fprintf(stderr, "%s: cannot read a 4096-byte boot ROM\n", o.rom.c_str());
     return 1;

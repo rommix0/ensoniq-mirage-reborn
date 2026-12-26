@@ -56,11 +56,11 @@ class MirageProcessor : public juce::AudioProcessor, public juce::VST3ClientExte
   juce::VST3ClientExtensions* getVST3ClientExtensions() override { return this; }
   bool getPluginHasMainInput() const override { return false; }
 
-  // Builds the machine once a boot ROM is found (the constructor tries; the
-  // editor calls this after setBootRom). A project state kept for want of a ROM
-  // is then restored; when a machine exists but the project's could not be
-  // restored, it is rebuilt from the ROM found now and the restore retried.
-  // True when a machine exists. Blocks on the state lock: for the constructor.
+  // Builds the machine from defaultBootRom() (the constructor). When a machine
+  // exists but the project's could not be restored, it is rebuilt from the ROM
+  // the project was saved with, if that is found now (the editor calls this
+  // after rememberBootRom), and the restore retried. True when a machine
+  // exists. Blocks on the state lock: for the constructor.
   bool startMachine();
   // startMachine for the message thread, which never waits for the state lock:
   // when it is busy, the 10 Hz timer does it (false until then).
@@ -74,7 +74,7 @@ class MirageProcessor : public juce::AudioProcessor, public juce::VST3ClientExte
   juce::String saveProblem() const;
 
   // The editor's view of the processor. Message thread.
-  mirage::RealtimeHost* host() const { return host_.get(); }  // null until a ROM is found
+  mirage::RealtimeHost* host() const { return host_.get(); }
   // Runs `work` with the DiskSession under the state lock: now if the lock is
   // free or this call is already inside such work, else queued for the 10 Hz
   // timer (a state call may hold the lock for seconds; the message thread
@@ -163,6 +163,7 @@ class MirageProcessor : public juce::AudioProcessor, public juce::VST3ClientExte
   std::mutex stateMutex_;
   juce::MemoryBlock keptBlob_;
   bool restorePending_ = false;
+  bool romSwitchPending_ = false;  // the timer rebuilds the host from keptBlob_'s ROM
   std::atomic<bool> silent_{false};  // an unrestorable blob: run no machine
   juce::String restoreProblem_, saveProblem_;
   mutable std::mutex problemMutex_;  // guards both problem strings

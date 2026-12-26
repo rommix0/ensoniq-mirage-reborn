@@ -257,9 +257,18 @@ juce::PopupMenu MainWindow::getMenuForIndex(int index, const juce::String&) {
       m.addSeparator();
       m.addCommandItem(&commands_, cmdQuit);
       break;
-    case 1:
+    case 1: {
       m.addCommandItem(&commands_, cmdReset);
+      m.addSeparator();
+      const auto custom = settings_.customRomPath();
+      juce::PopupMenu rom;
+      rom.addItem(romBuiltIn, "Built-in", true, custom.isEmpty());
+      rom.addItem(romChoose, custom.isEmpty() ? juce::String("Use a ROM file...")
+                                              : juce::File(custom).getFileName() + "...",
+                  true, custom.isNotEmpty());
+      m.addSubMenu("Boot ROM", rom);
       break;
+    }
     case 2: {
       midiInputs_ = juce::MidiInput::getAvailableDevices();
       midiOutputs_ = juce::MidiOutput::getAvailableDevices();
@@ -300,7 +309,31 @@ void MainWindow::menuItemSelected(int id, int) {
         id == midiOutNone ? juce::String() : midiOutputs_[id - midiOutBase].identifier;
     engine_.setMidiOutput(picked);
     settings_.setMidiOut(picked);
+  } else if (id == romBuiltIn) {
+    if (settings_.customRomPath().isNotEmpty()) setBootRom({});
+  } else if (id == romChoose) {
+    romChooser_ = std::make_unique<juce::FileChooser>(
+        "Choose a Mirage boot ROM", juce::File(settings_.customRomPath()), "*.bin;*.rom;*");
+    romChooser_->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this](const juce::FileChooser& fc) {
+          const auto file = fc.getResult();
+          if (file == juce::File()) return;
+          if (file.getSize() != (juce::int64)mirage::Machine::kBootRomSize)
+            return showError("Not a boot ROM", file.getFileName() + " is " + juce::String(file.getSize()) +
+                                                   " bytes; a Mirage boot ROM is exactly 4096 bytes.");
+          setBootRom(file.getFullPathName());
+        });
   }
+}
+
+void MainWindow::setBootRom(const juce::String& path) {
+  settings_.setCustomRomPath(path);
+  settings_.save();
+  juce::AlertWindow::showMessageBoxAsync(
+      juce::MessageBoxIconType::InfoIcon, "Boot ROM",
+      (path.isEmpty() ? juce::String("The built-in boot ROM") : juce::File(path).getFileName()) +
+          " will be used the next time Mirage starts.");
 }
 
 void MainWindow::getAllCommands(juce::Array<juce::CommandID>& c) {

@@ -1,7 +1,10 @@
 # Mirage boot ROM findings
 
-ROM: `emulator/mirage.bin` (the build's `MIRAGE_ROM`), 4096 bytes, SHA1
-`ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`, mapped at `$F000-$FFFF`.
+These notes are about Ensoniq's original ROM (`mirage.bin`, not in this repo), 4096
+bytes, SHA1 `ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`, mapped at `$F000-$FFFF`.
+**Do not read them before working on the built-in ROM** (`rom/`): it is a
+clean-room work. That ROM keeps the entry addresses, but its code and boot times
+differ.
 
 Every claim below cites the ROM address it comes from. To regenerate the
 listing:

@@ -11,8 +11,8 @@ Settings::Settings() {
 
 juce::PropertiesFile& Settings::file() const { return *props_.getUserSettings(); }
 
-juce::String Settings::romPath() const { return file().getValue("romPath"); }
-void Settings::setRomPath(const juce::String& p) { file().setValue("romPath", p); }
+juce::String Settings::customRomPath() const { return file().getValue("customRomPath"); }
+void Settings::setCustomRomPath(const juce::String& p) { file().setValue("customRomPath", p); }
 juce::String Settings::lastDiskDir() const { return file().getValue("lastDiskDir"); }
 void Settings::setLastDiskDir(const juce::String& d) { file().setValue("lastDiskDir", d); }
 

@@ -31,12 +31,12 @@ if(NOT EXISTS "${wav}")
   message(FATAL_ERROR "the first run wrote no WAV\n${made}")
 endif()
 
-# Without a disk the boot ROM keeps the motor on for the first 2 s or so, so the
-# imports come later. 11,025 samples at 22,050 Hz = 0.5 s = 14,706 bytes at the default 29,412 Hz
+# Without a disk the boot ROM runs the motor for a while every few seconds to look for
+# one; it is off from 2 s to 3.5 s, so the imports come then. 11,025 samples at 22,050 Hz = 0.5 s = 14,706 bytes at the default 29,412 Hz
 # (last page 57); 0.1 s to 0.3 s at 20,000 Hz = 4,000 bytes from page 2 of the
 # upper half ($10200), last page 2 + 15 = 17.
 run_cli(0 imported --seconds 5 --import "${wav}@3"
-        --import "${wav}@4,rate=20000,start=0.1,end=0.3,half=upper,page=2,normalize=0")
+        --import "${wav}@3.5,rate=20000,start=0.1,end=0.3,half=upper,page=2,normalize=0")
 if(NOT imported MATCHES "import: [^\n]*source.wav 14706 bytes at [$]00000, last page 57\n")
   message(FATAL_ERROR "unexpected first import line:\n${imported}")
 endif()

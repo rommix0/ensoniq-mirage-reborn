@@ -1,5 +1,8 @@
 #include "PluginSettings.h"
 
+#include "mirage/boot_rom.h"
+#include "sha1.h"  // engine/src
+
 namespace {
 
 constexpr juce::int64 kRomBytes = 4096;
@@ -34,11 +37,13 @@ juce::File besideBundle() {
   return {};
 }
 
-// The app's saved ROM path (MirageEmulator.settings), read and never written.
-juce::File appRom() {
-  const auto o = settingsOptions("MirageEmulator");
-  juce::PropertiesFile app(o.getDefaultFile(), o);
-  return fileAt(app.getValue("romPath"));
+juce::MemoryBlock builtInRom() {
+  const auto rom = mirage::builtInBootRom();
+  return {rom.data(), rom.size()};
+}
+
+juce::File overrideRom() {
+  return fileAt(juce::SystemStats::getEnvironmentVariable("MIRAGE_PLUGIN_ROM", {}));
 }
 
 }  // namespace
@@ -53,41 +58,48 @@ juce::PropertiesFile& pluginSettings() {
   return *juce::SharedResourcePointer<PluginShared>()->props.getUserSettings();
 }
 
-std::optional<juce::MemoryBlock> findBootRom(juce::File& found) {
+juce::MemoryBlock defaultBootRom() {
   juce::SharedResourcePointer<PluginShared> s;
   const std::lock_guard lock(s->romMutex);
-  if (!s->rom) {
-    const juce::File candidates[] = {
-        fileAt(juce::SystemStats::getEnvironmentVariable("MIRAGE_PLUGIN_ROM", {})),
-        fileAt(s->props.getUserSettings()->getValue("romPath")),
-        besideBundle(),
-        appRom(),
-#ifdef MIRAGE_ROM
-        fileAt(MIRAGE_ROM),
-#endif
-    };
-    for (const auto& f : candidates)
-      if (auto bytes = readRom(f)) {
-        s->rom = std::move(bytes);
-        s->romFile = f;
-        break;
-      }
-  }
-  if (!s->rom) return std::nullopt;
-  found = s->romFile;
-  return s->rom;
+  if (auto rom = readRom(overrideRom())) return *rom;
+  if (auto rom = readRom(fileAt(s->props.getUserSettings()->getValue("customRomPath")))) return *rom;
+  return builtInRom();
 }
 
-bool setBootRom(const juce::File& file) {
-  auto bytes = readRom(file);
-  if (!bytes) return false;
+std::optional<juce::MemoryBlock> findBootRom(const std::array<uint8_t, 20>& sha1) {
+  if (sha1 == mirage::kBuiltInBootRomSha1) return builtInRom();
   juce::SharedResourcePointer<PluginShared> s;
-  {
-    const std::lock_guard lock(s->romMutex);
-    s->rom = std::move(bytes);
-    s->romFile = file;
-  }
-  s->props.getUserSettings()->setValue("romPath", file.getFullPathName());
-  s->props.saveIfNeeded();
+  const std::lock_guard lock(s->romMutex);
+  const auto& own = *s->props.getUserSettings();
+  const auto o = settingsOptions("MirageEmulator");
+  const juce::PropertiesFile app(o.getDefaultFile(), o);  // the app's settings, never written
+  const juce::File candidates[] = {
+      overrideRom(),
+      fileAt(own.getValue("customRomPath")),
+      fileAt(own.getValue("romPath")),
+      besideBundle(),
+      fileAt(app.getValue("customRomPath")),
+      fileAt(app.getValue("romPath")),
+  };
+  for (const auto& f : candidates)
+    if (auto rom = readRom(f);
+        rom && mirage::sha1({static_cast<const uint8_t*>(rom->getData()), rom->getSize()}) == sha1)
+      return rom;
+  return std::nullopt;
+}
+
+bool rememberBootRom(const juce::File& file) {
+  if (!readRom(file)) return false;
+  pluginSettings().setValue("romPath", file.getFullPathName());
+  pluginSettings().saveIfNeeded();
+  return true;
+}
+
+juce::String customBootRom() { return pluginSettings().getValue("customRomPath"); }
+
+bool setCustomBootRom(const juce::String& path) {
+  if (path.isNotEmpty() && !readRom(fileAt(path))) return false;
+  pluginSettings().setValue("customRomPath", path);
+  pluginSettings().saveIfNeeded();
   return true;
 }

@@ -28,13 +28,12 @@ target_sources(MiragePlugin PRIVATE
   ../app/src/ImportDialog.cpp
   ../app/src/InputMeter.cpp
   ../app/src/DiskActions.cpp)
-target_include_directories(MiragePlugin PRIVATE ../app/src)
+target_include_directories(MiragePlugin PRIVATE ../app/src ../engine/src)
 
 target_compile_definitions(MiragePlugin PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0
   JUCE_WEB_BROWSER=0
-  JUCE_USE_CURL=0
-  MIRAGE_ROM="${MIRAGE_ROM}")
+  JUCE_USE_CURL=0)
 
 target_link_libraries(MiragePlugin
   PRIVATE
@@ -66,7 +65,7 @@ add_dependencies(plugin_host_smoke MiragePlugin_VST3)
 add_test(NAME plugin_vst3_smoke
          COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:plugin_host_smoke>
                  -DPLUGIN_DLL=$<TARGET_FILE:MiragePlugin_VST3>
-                 "-DROM=${MIRAGE_ROM}"
+                 "-DROM=${MIRAGE_BUILT_IN_ROM}"
                  "-DDISK=${MIRAGE_ASSET_ROOT}/Factory Library/IMG/SND-A01.img"
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/plugin_smoke.cmake)
 set_tests_properties(plugin_vst3_smoke PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: missing asset")
@@ -76,15 +75,14 @@ if(WIN32)
 add_test(NAME plugin_editor_png_smoke
          COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:plugin_host_smoke>
                  -DPLUGIN_DLL=$<TARGET_FILE:MiragePlugin_VST3>
-                 "-DROM=${MIRAGE_ROM}"
+                 "-DROM=${MIRAGE_BUILT_IN_ROM}"
                  "-DDISK=${MIRAGE_ASSET_ROOT}/Factory Library/IMG/SND-A01.img"
                  -DEDITOR_PNG=${CMAKE_BINARY_DIR}/plugin_editor_smoke.png
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/plugin_smoke.cmake)
 set_tests_properties(plugin_editor_png_smoke PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: missing asset")
 endif()
 
-# MIDI out from a synthetic ROM, in a run of its own (the plugin caches its ROM
-# per process): whole messages, in order, at their frames.
+# MIDI out from a synthetic ROM, in a run of its own: whole messages, in order, at their frames.
 add_test(NAME plugin_midi_out_smoke
          COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:plugin_host_smoke>
                  -DPLUGIN_DLL=$<TARGET_FILE:MiragePlugin_VST3> -DMIDI_OUT=ON

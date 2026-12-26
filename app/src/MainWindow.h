@@ -97,7 +97,7 @@ class MainWindow : public juce::DocumentWindow,
     cmdPanic,
     cmdAudioSettings
   };
-  enum MenuIds { midiInNone = 999, midiInBase = 1000, midiOutNone = 1999, midiOutBase = 2000 };
+  enum MenuIds { romBuiltIn = 900, romChoose, midiInNone = 999, midiInBase = 1000, midiOutNone = 1999, midiOutBase = 2000 };
 
   // MenuBarModel
   juce::StringArray getMenuBarNames() override;
@@ -117,6 +117,8 @@ class MainWindow : public juce::DocumentWindow,
   void timerCallback() override;
 
   void showAudioSettings();
+  // Saves the boot ROM choice (empty: built-in), used from the next start.
+  void setBootRom(const juce::String& path);
 
   // Disk files: the File menu's disk actions are actions_'s.
   void pollDisk();          // 10 Hz: finishes saves, frees returned disks
@@ -144,6 +146,7 @@ class MainWindow : public juce::DocumentWindow,
     mirage::PanelKey key;
   };
   std::vector<HeldKey> held_;  // keyboard keys holding panel keys
+  std::unique_ptr<juce::FileChooser> romChooser_;
 
   mirage::DiskSession session_;
   std::unique_ptr<DiskActions> actions_;

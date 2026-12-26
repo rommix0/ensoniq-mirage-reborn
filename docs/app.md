@@ -26,18 +26,19 @@ emulator/build/app/MirageApp_artefacts/Release/Mirage.exe
 
 ### Boot ROM
 
-On start the app looks for the 4096-byte boot ROM in this order:
+The app has a boot ROM built in (`rom/README.md`), so nothing needs to be found
+or chosen. *Machine → Boot ROM* can switch to a 4096-byte ROM file of your own,
+such as Ensoniq's original `mirage.bin`, or back to *Built-in*; the change takes
+effect the next time Mirage starts. If the chosen file cannot be read at start,
+the app says so and uses the built-in ROM.
 
-1. the path saved in the settings (from the last successful start),
-2. `mirage.bin` in the same folder as `Mirage.exe` (where a release zip puts
-   it, so a release starts the first time without asking),
-3. the build's `MIRAGE_ROM` (by default `emulator/mirage.bin`),
-4. a file chooser.
+A ROM that is neither the built-in one nor the original (SHA-1
+`ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`) is accepted with a warning that
+shows its hash. The ROM path that versions up to 0.3.0 saved is ignored here.
 
-A file that is not exactly 4096 bytes is refused. A ROM whose SHA-1 is not
-`ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d` is accepted, but a warning shows the
-two hashes: the machine may not behave like the real one. The ROM and disk
-images are yours and are never copied into this repository.
+The two ROMs sound the same. With the built-in one a boot is about 1
+second shorter, and OS disks older than 3.0, which the original refuses with
+"O.S.", boot too.
 
 ### Command line
 
@@ -90,6 +91,7 @@ It resizes and letterboxes to keep the panel's aspect ratio.
 | File | Import WAV... | Ctrl+I |
 | File | Exit | |
 | Machine | Reset (power-cycles the Mirage; the disk and unsaved changes stay) | Ctrl+R |
+| Machine | Boot ROM (*Built-in*, or a ROM file of your own; used from the next start) | |
 | MIDI | MIDI input: None / one device (radio list) | |
 | MIDI | MIDI output: None / one device (radio list) | |
 | MIDI | Panic | |
@@ -320,7 +322,7 @@ stays as it is and is a separate way to get a sound in.
 
 JUCE `ApplicationProperties` with application and folder name `MirageEmulator`,
 so the file is `%APPDATA%\MirageEmulator\MirageEmulator.settings` (XML). It holds
-the ROM path, the last disk folder, the audio device state (devices, active input
+your own ROM file if one is chosen, the last disk folder, the audio device state (devices, active input
 and output channels, rate, buffer), the saved MIDI input and output, the volume,
 the input gain and the window position and size. Delete it to reset the app.
 
@@ -460,7 +462,8 @@ running OS alone, Open then Reset boots the new disk`).
 **Status: passed.** The owner ran this checklist and accepted it by ear
 (2026-10-19).
 
-Boot timing on the emulated clock (`docs/hardware/boot-rom.md` §13.6): the ROM
+Boot timing on the emulated clock with the original ROM
+(`docs/hardware/boot-rom.md` §13.6; the built-in one is about 1 s faster): the ROM
 hands the OS off at about 5.5 s, the OS main loop starts at about 7.7 s, the
 lower sound finishes loading at about 15.7 s and the display settles by about
 16-18 s.
@@ -491,6 +494,23 @@ reference moved down an octave with it (`docs/hardware/clocks-and-midi.md`,
 4. **Chords and fast playing:** envelopes, LFOs and note starts still feel right with the
    slower CPU; the display may flicker briefly on 8-note chords.
 5. **Sampling:** a sample made at the default sample time plays back at the right pitch.
+
+### Check the built-in boot ROM (2026-12-26)
+
+**Status: to be run by the owner.** The recordings of notes and boot tones were
+accepted by ear on 2026-12-26; this covers what they could not.
+
+1. Move or rename every `mirage.bin` you have, then start `Mirage.exe`. It must
+   start without asking for a ROM. (Put them back afterwards: DAW projects from
+   0.3.0 need the file.)
+2. Boot SND-A01, listen to the boot tones, and play chords and fast runs.
+3. Press each panel key once; load another sound, edit a parameter, and save the
+   sound to a copy of a disk. Boot that copy and check the sound.
+4. Sample from the audio input (acceptance 7, briefly).
+5. *Machine → Boot ROM → Use a ROM file...*, pick the original `mirage.bin`,
+   restart, and boot a disk. Then switch back to *Built-in* and restart.
+6. In your DAW: open a project saved with 0.3.0. It must sound as before. Add a
+   new Mirage to it, save, close and reopen: both must come back.
 
 ## Acceptance-2 checklist (edit, save in the OS, Save As, reopen)
 

@@ -1263,10 +1263,10 @@ TEST_CASE("gate arming: unknown ROM", "[assets]") {
   REQUIRE_ASSET(romPath());
   REQUIRE_ASSET(assetPath("Factory Library/IMG/SND-A01.img"));
   auto rom = mirage_test::bootRomBytes();
-  REQUIRE(rom[0x5B8] == 0x12);  // the unreached NOP filler
+  REQUIRE(rom[0x5E5] == 0xFF);  // an unused byte
   RealtimeHost known(rom, HostOptions{true, false});
   CHECK(known.calibrationMuteArmed());
-  rom[0x5B8] = 0x00;
+  rom[0x5E5] = 0x00;
   RealtimeHost unknown(rom, HostOptions{true, false});
   CHECK_FALSE(unknown.calibrationMuteArmed());
   CHECK_FALSE(RealtimeHost(rom, HostOptions{false, false}).calibrationMuteArmed());

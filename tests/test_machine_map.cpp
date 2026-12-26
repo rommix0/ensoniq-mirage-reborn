@@ -64,8 +64,8 @@ TEST_CASE("machine reset vector comes from the ROM") {
   CHECK(m.peek(0xFFFE) == 0xF0);
 }
 
-TEST_CASE("machine boots the real ROM to $FC7F", "[assets]") {
-  auto p = romPath();
+TEST_CASE("machine starts the original ROM at $FC7F", "[assets]") {
+  auto p = originalRomPath();
   REQUIRE_ASSET(p);
   auto rom = loadFile(p);
   REQUIRE(rom.size() == 4096);
@@ -422,8 +422,18 @@ TEST_CASE("machine PB5 reads the DOC's CA3 line") {
   for (int i = 0; i < 12; ++i) CHECK(pb5[size_t(i)] == ((i - lowAt) % 3 == 0 ? 0 : 1));
 }
 
-TEST_CASE("machine boot ROM fills sample RAM through the VIA bank bits", "[assets]") {
-  auto p = romPath();
+TEST_CASE("machine boot ROM fills sample RAM through the VIA bank bits") {
+  Machine m(loadFile(romPath()));
+  m.powerOn();
+  m.runCycles(4'000'000 * kE);
+  for (uint32_t base = 0; base < Machine::kSampleRamSize; base += 0x8000) {
+    CHECK(m.sampleRam(base) == 0x7F);
+    CHECK(m.sampleRam(base + 0x7FFF) == 0x7F);
+  }
+}
+
+TEST_CASE("machine original boot ROM leaves sample RAM quarter 2 unfilled", "[assets]") {
+  auto p = originalRomPath();
   REQUIRE_ASSET(p);
   auto rom = loadFile(p);
   Machine m(rom);

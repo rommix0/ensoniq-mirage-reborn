@@ -23,9 +23,8 @@ class MirageProcessor;
 // returned wave writes) is the processor's, and closing the editor never
 // prompts (§4.6). The disk work runs through MirageProcessor::withSession.
 //
-// With no boot ROM, a "Choose the Mirage boot ROM" button takes the panel's
-// place; with a project's Mirage that could not be restored, its reason and a
-// "Choose ROM" button do, and Reset, Open and New Blank ask "Discard the Mirage
+// With a project's Mirage that could not be restored, its reason and a "Choose
+// ROM" button take the panel's place, and Reset, Open and New Blank ask "Discard the Mirage
 // saved in this project?" first.
 //
 // Keyboard (as the app): the digits press 0..9, the up and down arrows On/Off,
@@ -63,11 +62,12 @@ class MirageEditor : public juce::AudioProcessorEditor,
     cmdReset,
     cmdPanic
   };
+  enum MenuIds { romBuiltIn = 900, romChoose };
 
   // MenuBarModel
   juce::StringArray getMenuBarNames() override;
   juce::PopupMenu getMenuForIndex(int index, const juce::String& name) override;
-  void menuItemSelected(int, int) override {}
+  void menuItemSelected(int menuItemID, int topLevelMenuIndex) override;
   // ApplicationCommandTarget
   ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
   void getAllCommands(juce::Array<juce::CommandID>& commands) override;
@@ -80,9 +80,11 @@ class MirageEditor : public juce::AudioProcessorEditor,
 
   void tick();              // 10 Hz: the machine, save outcomes, notices, the strip
   void buildMachineView();  // the panel and the disk actions for the processor's host
-  void updateView();        // the panel, or the ROM prompt in its place
+  void updateView();        // the panel, or the restore problem in its place
   void refresh();           // the disk's name and title, menu enablement
-  void chooseRom();
+  void chooseRom();         // for a project that needs another ROM
+  // A file chooser; `use` gets the file and returns false if it is not a ROM.
+  void browseForRom(const juce::String& title, std::function<bool(MirageEditor&, const juce::File&)> use);
   // Runs `then` now, or once the user agrees to discard a project's Mirage that
   // could not be restored (which power-cycles the machine).
   void afterDiscard(std::function<void()> then);
@@ -108,7 +110,7 @@ class MirageEditor : public juce::AudioProcessorEditor,
   std::unique_ptr<PanelComponent> panel_;
   std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volume_;  // goes before panel_
   std::unique_ptr<DiskActions> actions_;
-  juce::Label message_;  // no ROM, or why the project's Mirage was not restored
+  juce::Label message_;  // why the project's Mirage was not restored
   juce::TextButton romButton_;
   juce::Label inputLabel_{{}, "Input"};
   juce::Slider inputSlider_;

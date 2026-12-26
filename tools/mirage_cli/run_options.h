@@ -38,7 +38,7 @@ struct RunEvent {
 
 struct RunOptions {
   std::string disk;  // empty: no disk in the drive
-  std::string rom;
+  std::string rom;   // empty: the built-in boot ROM
   std::string trace;  // empty: no trace
   std::string wav;    // empty: no audio; else the WAV file runSchedule's audio goes to
   int rate = 48000;   // --rate: the WAV sample rate (1000..768000)

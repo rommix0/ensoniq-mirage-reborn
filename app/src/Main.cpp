@@ -87,15 +87,17 @@ class MirageApplication : public juce::JUCEApplication {
       quit();
       return;
     }
-    // Boot ROM: the saved path, then mirage.bin next to the exe (a release
-    // folder), then the default location, then ask.
-    const auto besideExe =
-        juce::File::getSpecialLocation(juce::File::currentExecutableFile).getSiblingFile("mirage.bin");
-    const auto defaultRom = juce::File(MIRAGE_ROM);
-    if (settings_.romPath().isNotEmpty() && tryRom(juce::File(settings_.romPath()))) return;
-    if (tryRom(besideExe)) return;
-    if (tryRom(defaultRom)) return;
-    chooseRom();
+    // The boot ROM: the user's own file if one is chosen (Machine > Boot ROM),
+    // else the built-in one.
+    const auto custom = settings_.customRomPath();
+    if (custom.isEmpty() || !tryRom(custom)) {
+      host_ = std::make_unique<mirage::RealtimeHost>(mirage::builtInBootRom());
+      if (custom.isNotEmpty())
+        juce::AlertWindow::showMessageBoxAsync(
+            juce::MessageBoxIconType::WarningIcon, "Boot ROM",
+            custom + " cannot be read as a 4096-byte boot ROM.\nThe built-in boot ROM is used instead.");
+    }
+    startMachine();
   }
 
   void shutdown() override {
@@ -127,42 +129,17 @@ class MirageApplication : public juce::JUCEApplication {
   }
 
  private:
-  // Starts the machine from `file` if it is a 4096-byte ROM.
-  bool tryRom(const juce::File& file) {
-    if (!file.existsAsFile() || file.getSize() != kBootRomBytes) return false;
+  // Builds the machine from the file at `path` if it is a 4096-byte ROM.
+  bool tryRom(const juce::String& path) {
     juce::MemoryBlock bytes;
-    if (!file.loadFileAsData(bytes) || bytes.getSize() != (size_t)kBootRomBytes) return false;
+    if (!juce::File::isAbsolutePath(path)) return false;
+    const juce::File file(path);
+    if (file.getSize() != kBootRomBytes || !file.loadFileAsData(bytes) ||
+        bytes.getSize() != (size_t)kBootRomBytes)
+      return false;
     host_ = std::make_unique<mirage::RealtimeHost>(
         std::span<const uint8_t>(static_cast<const uint8_t*>(bytes.getData()), bytes.getSize()));
-    settings_.setRomPath(file.getFullPathName());
-    startMachine();
     return true;
-  }
-
-  void chooseRom() {
-    chooser_ = std::make_unique<juce::FileChooser>("Locate the Mirage boot ROM (mirage.bin)",
-                                                   juce::File(MIRAGE_ASSET_ROOT), "*.bin;*.rom;*");
-    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this](const juce::FileChooser& fc) {
-                            const auto file = fc.getResult();
-                            if (file == juce::File()) return quit();
-                            if (file.getSize() == kBootRomBytes && tryRom(file)) return;
-                            refuseRom(file);
-                          });
-  }
-
-  void refuseRom(const juce::File& file) {
-    const auto text = file.getFileName() + " is " + juce::String(file.getSize()) +
-                      " bytes; the Mirage boot ROM (mirage.bin) is exactly 4096 bytes.";
-    juce::AlertWindow::showAsync(
-        juce::MessageBoxOptions::makeOptionsOkCancel(juce::MessageBoxIconType::WarningIcon,
-                                                     "Not a boot ROM", text, "Choose again", "Quit"),
-        [this](int choice) {
-          if (choice == 1)
-            chooseRom();
-          else
-            quit();
-        });
   }
 
   void startMachine() {
@@ -184,12 +161,11 @@ class MirageApplication : public juce::JUCEApplication {
     if (!mirage::isKnownBootRom(host_->romSha1()))
       juce::AlertWindow::showMessageBoxAsync(
           juce::MessageBoxIconType::WarningIcon, "Unknown boot ROM",
-          "This ROM's SHA-1 is " + sha1Hex(host_->romSha1()) + ".\nThe known Mirage boot ROM is " +
-              sha1Hex(mirage::kKnownBootRomSha1) + ".\nIt may not behave like the real machine.");
+          "This ROM's SHA-1 is " + sha1Hex(host_->romSha1()) + ".\nThe original Mirage boot ROM is " +
+              sha1Hex(mirage::kOriginalBootRomSha1) + ".\nIt may not behave like the real machine.");
   }
 
   Settings settings_;
-  std::unique_ptr<juce::FileChooser> chooser_;
   // Declared in the order they are created; shutdown() destroys them in reverse.
   std::unique_ptr<mirage::RealtimeHost> host_;
   std::unique_ptr<AudioEngine> engine_;

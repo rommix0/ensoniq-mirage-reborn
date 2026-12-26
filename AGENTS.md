@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Ensoniq Mirage Reborn: a cycle-level emulator of the Ensoniq Mirage DSK-8
-sampler. It runs the original 4 KB boot ROM and whatever OS is on the disk
-image (OS 3.2, MASOS, Soundprocess, resmos32, ...) unmodified. Windows only so
+sampler. It runs a built-in clean-room 4 KB boot ROM (`rom/`; Ensoniq's original
+is optional) and whatever OS is on the disk image (OS 3.2, MASOS, Soundprocess, resmos32, ...) unmodified. Windows only so
 far. Plans 1-5 are done (plan 5: the VST3 plugin). The owner has passed
 acceptances 1-8 by ear; acceptance 9 (the plugin in a DAW) is the checklist in
 `docs/plugin.md`.
@@ -13,6 +13,7 @@ acceptances 1-8 by ear; acceptance 9 (the plugin in a DAW) is the checklist in
 |---|---|
 | `engine/` | `mirage_engine`: 6809, WD1772, DOC 5503, VIA, ACIA, panel, filters, input jack, `Machine`. JUCE-free, deterministic, snapshot-able. |
 | `host/` | `mirage_host`: `RealtimeHost` (audio thread owns `Machine`; lock-free SPSC queues), `DiskSession`, MIDI parser and feeder. JUCE-free. |
+| `rom/` | The built-in boot ROM: `boot.bin`, its source and spec, copied from its own clean-room project. **Never edit `rom/src` here** (`rom/README.md`). |
 | `app/` | JUCE 8 standalone `Mirage.exe` with the replica front panel. |
 | `plugin/` | JUCE 8 VST3 plugin `Mirage.vst3` (target `MiragePlugin_VST3`; `MiragePlugin` is only its shared-code library) and its smoke test; reuses the app's panel. |
 | `tools/mirage_cli` | Headless runs: `run` (disk, keys, notes, MIDI, `--import`, `--audio-in`, `--wav`, `--save-disk`, snapshots, trace) and `disasm`. |
@@ -37,7 +38,8 @@ ctest --test-dir build -C Debug --parallel 8 --output-on-failure
 
 - First configure fetches Catch2 and JUCE 8.0.4. `-DMIRAGE_BUILD_APP=OFF` skips the app and the plugin.
 - Build **Release** for live play; Debug glitches.
-- `MIRAGE_ROM` (default `mirage.bin` in the repo root) is the boot ROM; `MIRAGE_ASSET_ROOT`
+- Tests boot `rom/boot.bin`; a few about the original ROM's quirks need `MIRAGE_ORIGINAL_ROM`
+  (default `mirage.bin` in the repo root, git-ignored). `MIRAGE_ASSET_ROOT`
   (default `../disks and manuals`) is the disk library. Tests that need a missing asset
   **skip**, so check the skip count, not only the pass count.
 - Test and CLI processes route MSVC Debug assertions to stderr
@@ -66,7 +68,8 @@ ctest --test-dir build -C Debug --parallel 8 --output-on-failure
   against). Automated tests can't hear; give the owner a checklist in `docs/app.md`.
 - **Licence: AGPL-3.0-or-later** (`LICENSE`), required by JUCE's free option and
   the VST3 SDK's GPLv3 option. Keep new code and dependencies compatible.
-- `mirage.bin` is committed (owner decision, 2026-10-22); disk images never are.
+- Ensoniq's `mirage.bin` is not committed or released any more (owner decision,
+  2026-12-26, replacing that of 2026-10-22); disk images never are.
 - C++20, MSVC 2019 x64, CMake. LF line endings (`.gitattributes`). Commit
   messages use `feat:`/`fix:`/`docs:`/`test:`/`build:`/`chore:` prefixes with an
   optional scope, for example `feat(engine): ...`.
@@ -87,4 +90,6 @@ ctest --test-dir build -C Debug --parallel 8 --output-on-failure
   (raw or Giebler) is detected by content and saved in the format it was read in.
 - A factory disk's first sound is playable about 17.7 s of emulated time after
   power-on; schedule CLI notes at 19 s or later.
-- Boot ROM SHA-1 `ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`; others are allowed with a warning.
+- Boot ROM SHA-1: built-in `3f5a3738d43c320c877c6ffa48c5a8ff7e4864e8`, original
+  `ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`; others are allowed with a warning. Snapshots and
+  DAW projects only load with the ROM they were saved with.

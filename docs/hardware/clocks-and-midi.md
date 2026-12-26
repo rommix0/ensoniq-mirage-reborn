@@ -1,7 +1,7 @@
 # Clocks and MIDI timing
 
 Evidence is from the boot ROM analysis in `boot-rom.md` (Task 5). All ROM
-addresses are in `mirage.bin`, mapped at `$F000`.
+addresses are in Ensoniq's `mirage.bin`, mapped at `$F000`.
 
 ## Two clocks: CPU 1 MHz, VIA and ACIA 2 MHz
 

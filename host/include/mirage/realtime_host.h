@@ -55,7 +55,7 @@ struct HostStatus {
 
 // Opt-in behaviours, both off by default (the standalone never turns them on).
 //  muteCalibration: arm the output gate over the ROM's filter-calibration
-//    routine, only if the ROM is the known one (isKnownBootRom).
+//    routine, only if the ROM is a known one (isKnownBootRom).
 //  fastDisk: while the drive motor is on or the gate is closed, run the machine
 //    faster than real time with silent output (see process()).
 struct HostOptions {

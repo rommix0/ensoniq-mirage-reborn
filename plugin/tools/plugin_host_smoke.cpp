@@ -167,6 +167,16 @@ juce::MemoryBlock loadRom(const juce::File& romFile) {
   return rom;
 }
 
+// The plugin looks for its ROM here first (PluginSettings.h), so the run does
+// not depend on the user's settings.
+void setRomOverride(const juce::String& path) {
+#ifdef _WIN32
+  SetEnvironmentVariableW(L"MIRAGE_PLUGIN_ROM", path.toWideCharPointer());
+#else
+  setenv("MIRAGE_PLUGIN_ROM", path.toRawUTF8(), 1);
+#endif
+}
+
 // SND-A01 booted headless to 19 s: its first sound is playable.
 std::vector<uint8_t> bootSnapshot(std::span<const uint8_t> romBytes, const juce::File& diskFile) {
   mirage::Machine m(romBytes);
@@ -308,6 +318,38 @@ void run(const juce::File& pluginFile, const juce::File& romFile, const juce::Fi
     }
   }
   a->releaseResources();
+
+  // 7. A project saved with another ROM (here the same code with one unused byte
+  // changed) plays once the plugin can find that ROM, and saves with it again.
+  {
+    auto otherRom = rom;
+    static_cast<uint8_t*>(otherRom.getData())[0x5E5] ^= 0xFF;
+    const auto snap = bootSnapshot(
+        std::span<const uint8_t>(static_cast<const uint8_t*>(otherRom.getData()), otherRom.getSize()), diskFile);
+    const TempFile guard{juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getNonexistentChildFile("plugin_smoke_other_rom", ".bin")};
+    check(guard.file.replaceWithData(otherRom.getData(), otherRom.getSize()), "cannot write the other ROM");
+    for (const bool running : {false, true}) {  // a project loading, and a state set while audio runs
+      auto c = make();  // built from `romFile`
+      if (running) {
+        prepare(*c);
+        render(*c, 0.1);
+      }
+      setRomOverride(guard.file.getFullPathName());
+      setState(*c, snapshotBlob(snap));
+      setRomOverride(romFile.getFullPathName());
+      if (!running) prepare(*c);
+      const float p = peak(render(*c, 2.0));
+      check(p > 0.05f, "a project with another ROM is silent (peak " + juce::String(p) + ")");
+      const auto back = getState(*c);
+      const auto d = decodePluginState(back.getData(), back.getSize());
+      check(d.has_value() && d->machine.getSize() >= 28 &&
+                std::memcmp(static_cast<const uint8_t*>(d->machine.getData()) + 8, snap.data() + 8, 20) == 0,
+            "a project with another ROM was not saved with that ROM");
+      c->releaseResources();
+    }
+    pass("a project saved with another ROM finds it and plays");
+  }
 }
 
 // The editor capture is Win32 (window messages, PrintWindow); other platforms
@@ -599,17 +641,9 @@ int main(int argc, char** argv) {
       return 1;
     }
   }
-  // The plugin finds its ROM through this override first (PluginSettings.h), so
-  // the run does not depend on the user's settings. Set before the first
-  // instance: the plugin caches the ROM, once per process (so --midi-out is a
-  // run of its own).
   const auto rom =
       midi ? romGuard.file.getFullPathName() : juce::File(juce::String::fromUTF8(argv[2])).getFullPathName();
-#ifdef _WIN32
-  SetEnvironmentVariableW(L"MIRAGE_PLUGIN_ROM", rom.toWideCharPointer());
-#else
-  setenv("MIRAGE_PLUGIN_ROM", rom.toRawUTF8(), 1);
-#endif
+  setRomOverride(rom);
   juce::ScopedJuceInitialiser_GUI juce;
   try {
     const auto arg = [&](int i) { return juce::File(juce::String::fromUTF8(argv[i])); };

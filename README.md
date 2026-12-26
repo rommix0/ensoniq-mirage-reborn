@@ -3,9 +3,9 @@
 # Ensoniq Mirage Reborn
 
 A cycle-level emulator of the Ensoniq Mirage DSK-8 sampler that runs the
-original boot ROM and the original OS from the original disk images (Triton's
-Soundprocess disks included). It comes as a standalone app and as a VST3
-plugin.
+original OS from the original disk images (Triton's Soundprocess disks
+included). It comes as a standalone app and as a VST3 plugin. No ROM file is
+needed: a free, clean-room boot ROM is built in ([`rom/`](rom/README.md)).
 
 It emulates the hardware: the 6809 CPU, the WD1772 floppy controller, the DOC
 5503 sound chip, the VIA, the ACIA (MIDI), the voice filters and the analog
@@ -25,6 +25,7 @@ welcome.
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | `engine/`          | `mirage_engine`: the chips and the machine, JUCE-free and deterministic, with exact snapshots             |
 | `host/`            | `mirage_host`: real-time host (`RealtimeHost`), disk sessions, MIDI input feeding; JUCE-free              |
+| `rom/`             | the built-in clean-room boot ROM, its source and its specification                                        |
 | `app/`             | the JUCE 8 standalone, `Mirage.exe`, with a replica front panel ([`docs/app.md`](docs/app.md))            |
 | `plugin/`          | the JUCE 8 VST3 plugin, `Mirage.vst3`, the same machine inside a DAW ([`docs/plugin.md`](docs/plugin.md)) |
 | `tools/mirage_cli` | headless runs, disassembly, WAV rendering, scripted panel keys                                            |
@@ -35,14 +36,12 @@ welcome.
 
 Download the latest `Mirage-<version>-win64.zip` from
 [Releases](https://github.com/rommix0/mirage_reborn/releases), unzip it and
-start `Mirage.exe`; nothing needs installing. It finds the boot ROM
-(`mirage.bin`) next to the exe. *File → Open Disk Image...* a Mirage disk (for
+start `Mirage.exe`; nothing needs installing. *File → Open Disk Image...* a Mirage disk (for
 example `SND-A01.img` from the Factory Library) and it boots from it, then play
 it from a MIDI keyboard chosen in *MIDI*. To boot another disk later: *Open*,
 then *Machine → Reset*. `Mirage guide.md` in the zip is the full guide.
 
-For the plugin, copy the `Mirage.vst3` folder and `mirage.bin` side by side
-into `C:\Program Files\Common Files\VST3` (or add the unzipped folder to your
+For the plugin, copy the `Mirage.vst3` folder into `C:\Program Files\Common Files\VST3` (or add the unzipped folder to your
 DAW's VST3 paths). `Mirage plugin guide.md` is its guide.
 
 ## Building and testing
@@ -86,11 +85,13 @@ cmake --build build --config Release --target MirageApp MiragePlugin_VST3 mirage
 
 ### The boot ROM and the disk library
 
-Two CMake cache variables locate them:
+The boot ROM, `rom/boot.bin`, is built into the app, the plugin and
+`mirage_cli`, and the tests boot it. Two CMake cache variables locate files of
+your own:
 
-- `MIRAGE_ROM`, the 4096-byte boot ROM, defaults to `mirage.bin` in the repo
-  root. It is the default `--rom` of `mirage_cli`, the app's and the plugin's
-  fallback ROM, and the ROM every test boots.
+- `MIRAGE_ORIGINAL_ROM`, Ensoniq's original boot ROM, is optional and defaults to
+  `mirage.bin` in the repo root (git-ignored). Only a few tests about that ROM's
+  own quirks use it.
 - `MIRAGE_ASSET_ROOT`, the disk library, defaults to `../disks and manuals`.
   The tests use these files under it: `Factory Library/IMG/SND-A01.img`,
   `SND-A02.img`, `SND-A04.img`; `EnsoniqOS/os32`, `masos`, `resmos32.s`,
@@ -100,7 +101,7 @@ Two CMake cache variables locate them:
   (`SP1.EDM`-`SP6.EDM`, `SoundProcess_Vol1.edm`-`Vol7.edm`, `SNDPROCS.EDM`,
   `Triton - Soundprocess OS.edm`); and `DaDash Collection/M_10.EDM`-`M_12.EDM`.
 
-Override either with `-DMIRAGE_ROM=<file>` / `-DMIRAGE_ASSET_ROOT=<path>`; an
+Override either with `-DMIRAGE_ORIGINAL_ROM=<file>` / `-DMIRAGE_ASSET_ROOT=<path>`; an
 existing build directory keeps its cached values until you pass new ones. Tests
 that need a missing asset skip, so check the skip count, not only the pass
 count (`ctest` prints them as "Not Run" or "Skipped").
@@ -115,9 +116,8 @@ at floppy speed and the boot filter-calibration tones are heard. The full
 guide, with the menus, shortcuts, threading model, decisions, the acceptance
 checklists and the known limitations, is [`docs/app.md`](docs/app.md).
 
-On start it loads the boot ROM from the saved path, then from `mirage.bin` next
-to `Mirage.exe`, then from `MIRAGE_ROM`, and otherwise asks for it (a 4096-byte
-file; a ROM with a different SHA-1 is allowed but warned about). Settings are
+It starts with the built-in boot ROM; *Machine → Boot ROM* can switch to a ROM
+file of your own, such as the original `mirage.bin`. Settings are
 kept in `%APPDATA%\MirageEmulator\MirageEmulator.settings`.
 `Mirage.exe --panel-png out.png` renders the front panel to a PNG and exits;
 `Mirage.exe --import-dialog-png in.wav out.png` does the same for the Import WAV
@@ -128,10 +128,9 @@ dialog.
 `Mirage.vst3` is the same machine as a VST3 instrument (Windows x64). It mutes
 the boot calibration tones and makes disk loads near-instant; the DAW project
 stores the whole machine. Copy it to `C:\Program Files\Common Files\VST3` or
-add its folder to your DAW's VST3 paths. It takes the first boot ROM it finds:
-the one chosen in the plugin (*Choose ROM*), `mirage.bin` next to
-`Mirage.vst3`, the app's saved ROM path, then the build's `MIRAGE_ROM`;
-otherwise it asks. Guide (with the `MIRAGE_PLUGIN_ROM` test override):
+add its folder to your DAW's VST3 paths. It uses the built-in boot ROM; a
+project saved with the original one (as all from 0.3.0 are) still needs that
+file, which the plugin looks for and otherwise asks for. Guide (with the `MIRAGE_PLUGIN_ROM` test override):
 [`docs/plugin.md`](docs/plugin.md).
 
 ## The command-line tool (`mirage_cli`)
@@ -209,12 +208,12 @@ in Git Bash:
 ```
 V=0.3.0
 git clone . build-dist/src
-cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DMIRAGE_ASSET_ROOT=$(cd .. && pwd -W)/disks and manuals" "-DMIRAGE_ROM=$(pwd -W)/mirage.bin"
+cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DMIRAGE_ASSET_ROOT=$(cd .. && pwd -W)/disks and manuals"
 cmake --build build-dist/out --config Release --target MirageApp MiragePlugin_VST3 mirage_cli --parallel
 mkdir -p dist/Mirage-$V-win64 && cd dist/Mirage-$V-win64
 cp ../../build-dist/out/app/MirageApp_artefacts/Release/Mirage.exe ../../build-dist/out/Release/mirage_cli.exe .
 cp -r ../../build-dist/out/plugin/MiragePlugin_artefacts/Release/VST3/Mirage.vst3 .
-cp ../../LICENSE ../../README.md ../../mirage.bin ../../app/resources/fonts/OFL-Michroma.txt .
+cp ../../LICENSE ../../README.md ../../app/resources/fonts/OFL-Michroma.txt .
 cp ../../docs/app.md "Mirage guide.md" && cp ../../docs/plugin.md "Mirage plugin guide.md"
 cd .. && powershell -Command "Compress-Archive -Path Mirage-$V-win64 -DestinationPath Mirage-$V-win64.zip -Force"
 ```
@@ -257,8 +256,10 @@ builds in the VST3 SDK that JUCE bundles, under its GPLv3 option (its
 `public.sdk` files are BSD-style). The engine and `mirage_host` contain no JUCE
 code.
 
-The licence does not cover the Mirage boot ROM (`mirage.bin`, Ensoniq's
-firmware) or any disk image; they are not part of this project's own work.
+The built-in boot ROM is part of this project and under the same licence. It was
+written from a description of the original's behaviour, without access to its
+code ([`rom/README.md`](rom/README.md)). The licence does not cover any disk
+image or Ensoniq's own boot ROM; they are not part of this project's work.
 
 Panel lettering: the "Mirage" wordmark is traced from a photo of a DSK panel
 (`tools/fonts/trace_wordmark.py`) and the "DIGITAL SAMPLING KEYBOARD" legend

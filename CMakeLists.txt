@@ -7,11 +7,14 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # The static engine and host link into the VST3 shared object.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# The user's disk image library and boot ROM (never copied into this repo).
+# The user's disk image library (never copied into this repo).
 set(MIRAGE_ASSET_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../disks and manuals" CACHE PATH
     "Folder containing the Mirage disk images")
-set(MIRAGE_ROM "${CMAKE_CURRENT_SOURCE_DIR}/mirage.bin" CACHE FILEPATH
-    "The Mirage boot ROM (4096 bytes)")
+# The clean-room boot ROM, embedded in mirage_host (rom/README.md).
+set(MIRAGE_BUILT_IN_ROM "${CMAKE_CURRENT_SOURCE_DIR}/rom/boot.bin")
+# Optional: Ensoniq's own ROM, for the tests about its quirks. They skip without it.
+set(MIRAGE_ORIGINAL_ROM "${CMAKE_CURRENT_SOURCE_DIR}/mirage.bin" CACHE FILEPATH
+    "Ensoniq's original boot ROM (4096 bytes), used by some tests only")
 
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8)
@@ -38,12 +41,11 @@ target_include_directories(mirage_cli_core PUBLIC tools/mirage_cli)
 target_link_libraries(mirage_cli_core PUBLIC mirage_engine)
 add_subdirectory(tests)
 add_executable(mirage_cli tools/mirage_cli/main.cpp)
-target_link_libraries(mirage_cli PRIVATE mirage_cli_core)
-target_compile_definitions(mirage_cli PRIVATE MIRAGE_ROM="${MIRAGE_ROM}")
+target_link_libraries(mirage_cli PRIVATE mirage_cli_core mirage_host)
 
 # mirage_cli end to end: exact exit code plus stdout/stderr regexes
 # (tests/cli_check.cmake). Arguments are separated by "|".
-set(MIRAGE_TEST_ROM "${MIRAGE_ROM}")
+set(MIRAGE_TEST_ROM "${MIRAGE_BUILT_IN_ROM}")
 set(MIRAGE_TEST_SND_A01 "${MIRAGE_ASSET_ROOT}/Factory Library/IMG/SND-A01.img")
 function(mirage_cli_test name rc args)
   add_test(NAME ${name}
@@ -75,7 +77,7 @@ mirage_cli_test(cli_run_audio_in_bad_field 2 "run|--audio-in|a.wav@1,gain=loud"
                 "-DERR=^bad value for --audio-in: a.wav@1,gain=loud/$")
 mirage_cli_test(cli_run_missing_rom 1 "run|--rom|no-such-rom.bin|--seconds|1"
                 "-DERR=^no-such-rom.bin: cannot read a 4096-byte boot ROM/$")
-# Real runs (skipped without the user's ROM / disk).
+# Real runs (skipped without the user's disk).
 # At 10 s SND-A01 has read 91 sectors (the OS is loading the lower sound; fdc.md layout), so
 # the sector regexes below allow 20 to 99.
 mirage_cli_test(cli_run_snd_a01_10s 0 "run|--disk|${MIRAGE_TEST_SND_A01}|--seconds|10"
@@ -100,7 +102,7 @@ mirage_cli_test(cli_run_wav_snd_a01 0
 mirage_cli_test(cli_run_snapshot_in_missing 1 "run|--snapshot-in|no-such-file.snap|--seconds|1"
                 "-DNEEDS=${MIRAGE_TEST_ROM}" "-DERR=^no-such-file.snap: cannot read the snapshot/$")
 mirage_cli_test(cli_run_snapshot_in_garbage 1 "run|--snapshot-in|${MIRAGE_TEST_ROM}|--seconds|1"
-                "-DNEEDS=${MIRAGE_TEST_ROM}" "-DERR=mirage.bin: not a usable snapshot ")
+                "-DNEEDS=${MIRAGE_TEST_ROM}" "-DERR=boot.bin: not a usable snapshot ")
 mirage_cli_test(cli_run_snapshot_out_unwritable 1
                 "run|--seconds|0.1|--snapshot-out|${CMAKE_CURRENT_BINARY_DIR}/no_such_dir/x.snap"
                 "-DNEEDS=${MIRAGE_TEST_ROM}" "-DERR=^cannot write .*x.snap/$")

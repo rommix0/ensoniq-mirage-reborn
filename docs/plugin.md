@@ -41,28 +41,26 @@ is the standalone.
 
 ## The boot ROM
 
-The plugin needs the 4096-byte boot ROM before it can start a machine. It
-looks, in this order, and uses the first 4096-byte file it finds:
+The plugin has a boot ROM built in (`rom/README.md`), so nothing needs to be
+found or chosen. *Machine → Boot ROM for new Mirages* can switch to a 4096-byte
+ROM file of your own, such as Ensoniq's original `mirage.bin`; it applies to
+instances added from then on.
 
-1. the environment variable `MIRAGE_PLUGIN_ROM` (a full path). This is for tests
-   and development only; leave it unset;
-2. the ROM path saved in the plugin's settings (set by *Choose ROM*);
-3. `mirage.bin` in the folder that holds `Mirage.vst3`;
-4. the app's saved ROM path (read from `MirageEmulator.settings`, never written);
-5. the build's `MIRAGE_ROM`, the path the plugin was built with (a development
-   convenience; it is only a path, not the ROM);
-6. otherwise the editor shows "No Mirage boot ROM was found. The plugin is
-   silent until you choose one (a 4096-byte file)." with a **Choose the Mirage
-   boot ROM** button. The plugin is silent until you choose one. Choosing a
-   file that is not exactly 4096 bytes is refused.
+**Existing projects keep their ROM.** A project stores the SHA-1 of the ROM it
+was saved with, never the ROM itself, and only runs with that ROM. All projects
+from 0.3.0 need the original `mirage.bin`. The plugin looks for the right file in
+every place one was chosen or found before: its own settings, `mirage.bin` in the
+folder that holds `Mirage.vst3`, and the app's settings (read, never written). If
+none matches, the editor says which ROM is needed and offers **Choose ROM**. So
+keep your `mirage.bin` if you have such projects.
 
-The ROM is read once per DAW process and shared by every Mirage in it. A ROM
-whose SHA-1 is not `ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d` is accepted, but
-then the calibration is not muted and the strip says "calibration not muted
-(unknown ROM)".
+For tests and development, the environment variable `MIRAGE_PLUGIN_ROM` (a full
+path) comes before all of these; leave it unset.
 
-**The ROM and your disk images are never copied** into the repository, a DAW
-project or the plugin: the project stores only the ROM's SHA-1.
+A ROM that is neither the built-in one nor the original (SHA-1
+`ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d`) is accepted, but then the
+calibration is not muted and the strip says "calibration not muted (unknown
+ROM)".
 
 ## Buses, parameters and the editor
 
@@ -97,6 +95,7 @@ menus if a shortcut does not arrive.
 | File | Import WAV... | Ctrl+I |
 | Machine | Reset (power-cycles the Mirage; the disk and unsaved changes stay) | Ctrl+R |
 | Machine | Panic (flushes MIDI not yet played; All Notes Off, CC 123, on all 16 channels) | |
+| Machine | Boot ROM for new Mirages (*Built-in*, or a ROM file of your own; this instance keeps its ROM) | |
 
 There is no MIDI, Audio or Exit menu: devices belong to the DAW. All dialogs are
 asynchronous (the DAW stays usable behind them). *Import WAV* is greyed out
@@ -154,12 +153,12 @@ about it differs from a standalone snapshot.
 - **Held notes.** A note held when the project was saved is still held after it
   reopens, because the DAW's note-off went to the old instance. Use *Machine →
   Panic*. The plugin sends nothing on its own, so the restore stays exact.
-- **A project whose Mirage cannot be restored.** This happens with no ROM yet,
-  with a ROM of a different SHA-1 from the project's, or with a project saved by a
-  newer version. The plugin keeps the saved block untouched and returns it
+- **A project whose Mirage cannot be restored.** This happens when the
+  ROM it was saved with cannot be found, or with a project saved by a newer
+  version. The plugin keeps the saved block untouched and returns it
   unchanged when the DAW saves again, so saving never destroys it. It outputs
   silence, and the editor says why (for example that the project was saved with
-  boot ROM `<sha>` and you should choose that ROM). Choosing the right ROM
+  Ensoniq's original boot ROM and you should choose that ROM). Choosing the right ROM
   restores it. *Machine → Reset*, *File → Open Disk Image...* and *File → New
   Blank Disk* first ask "Discard the Mirage saved in this project?" before they
   start a fresh machine.
@@ -187,7 +186,7 @@ plugin closes a gate on its output:
 - it is applied after the DC blocker and before the output resampler, so the
   output matches an unmuted machine again once the resampler (32 scans) has
   passed;
-- it is armed only for the known ROM (SHA-1 `ec6ea561...`). With any other
+- it is armed only for the built-in ROM and the original. With any other
   ROM you hear the calibration, as in the standalone;
 - `$F5E7`, the routine the OS calls on every note, is outside the range, so
   notes are never muted.
@@ -246,7 +245,7 @@ device threads.
 
 | Decision | Choice | Why / cost if wrong |
 |---|---|---|
-| Calibration mute trigger | Output gate while the CPU PC is in `$F571-$F5E6`, checked once per DOC scan. Armed only for the known ROM SHA-1. | The routine is in the boot ROM and every OS calls it. Another ROM is heard as in the standalone. |
+| Calibration mute trigger | Output gate while the CPU PC is in `$F571-$F5E6`, checked once per DOC scan. Armed only for the built-in ROM and the original, by SHA-1. | The routine is in the boot ROM and every OS calls it. Another ROM is heard as in the standalone. |
 | Gate timing | Closes over 5 ms, holds 20 ms after the PC leaves the range, opens over 10 ms; after the DC blocker, before the output resampler. | The hold bridges interrupts and OS code between the 8 calls. Retune by ear. The gate is fully closed 5 ms after the first entry, but the output only goes silent about 13 ms after it (a delay in the audio path that was measured and not explained). |
 | Fast-forward trigger | Drive motor on, or gate closed, at a block's start. | Hardware signals only. |
 | Fast-forward pacing | 1 ms chunks; real time: until the trigger ends or half a block's duration, per instance; offline: until the trigger ends, up to 60 s per block. | About 12 times real time, less on a slower PC. Cost: sound an OS plays during a load is skipped, and several instances loading at once on one audio thread can overrun the block. |
@@ -263,8 +262,8 @@ device threads.
 | State format | `MirageState`, version 1, GZIP-compressed. | Wave RAM and empty sectors compress well. |
 | Buses | Stereo output (mono allowed); Input Jack sidechain, mono or stereo, off by default; channels averaged. | Hosts show it as a sidechain. |
 | Parameters | Volume and Input Gain only. | As the app's sliders. |
-| ROM lookup | As above. Loaded once per process. | The ROM is never in the project. |
-| Plugin settings | `%APPDATA%\MirageEmulator\MiragePlugin.settings`: the ROM path, the last disk folder and the last WAV folder. One file shared by all instances, with a lock between processes. | It never touches the app's file. |
+| ROM lookup | As above, for each instance. A project that needs another ROM rebuilds the machine from it, always on the message thread (a DAW that restores on another thread waits for the 10 Hz timer). | The ROM is never in the project. |
+| Plugin settings | `%APPDATA%\MirageEmulator\MiragePlugin.settings`: the ROM file for new Mirages, the ROM path last given for a project, the last disk folder and the last WAV folder. One file shared by all instances, with a lock between processes. | It never touches the app's file. |
 | Disk asset root | The build's `MIRAGE_ASSET_ROOT` defaults to `../disks and manuals` (the library folder was renamed). | Tests that needed the old name used to skip silently. |
 | Output latency | About 5.4 ms extra output latency after the power-on rate change, in both the app and the plugin. | Pre-existing and not changed here: fixing it would shift the standalone's output. |
 | Calibration in `Mirage.exe` | Still heard. The standalone does not use the gate or the fast-forward. | See `docs/app.md`, "Decisions made for the app". |
@@ -292,7 +291,8 @@ device threads.
   normal case.
 - **Project saved mid-disk-swap** reopens with an empty drive (see decisions).
 - **A project saved while a key is being tapped** can take up to 2 s to save.
-- **The calibration is only muted for the known ROM.**
+- **The calibration is only muted for the built-in ROM and the original.**
+- **Projects saved by 0.3.0 need the original `mirage.bin`** (see "The boot ROM").
 - **Hidden parameters.** Some DAWs list extra MIDI CC parameters for the plugin;
   those are the DAW's, not the Mirage's.
 - **Output latency** is about 5.4 ms higher after power-on, as in the app
@@ -310,9 +310,8 @@ are measured on your PC (Release): a factory disk plays 1.76 s after Open, a
 panel *Load* takes about 0.24 s. Allow some margin for the DAW. Each numbered
 step is a separate item to accept.
 
-1. **Insert.** Add *Mirage* on an instrument track. If the editor asks for the
-   boot ROM, click **Choose the Mirage boot ROM** and pick `mirage.bin`. The
-   panel appears.
+1. **Insert.** Add *Mirage* on an instrument track. The panel appears at once,
+   with no question about a ROM.
 2. **Open a disk, no tones.** *File → Open Disk Image...*
    `Factory Library/IMG/SND-A01.img`. Expect the drive LED to light and the
    display to settle on "2." "1" within about 2 s, and the sound to be

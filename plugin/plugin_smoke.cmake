@@ -1,8 +1,8 @@
 # ctest smoke test for Mirage.vst3: runs plugin_host_smoke, which loads the
-# plugin through JUCE's VST3 hosting. Skipped when the user's ROM or SND-A01 is
-# missing (they are never copied into the repo).
+# plugin through JUCE's VST3 hosting. Skipped when the user's SND-A01 is missing (disk
+# images are never copied into the repo).
 #   cmake -DTOOL=<plugin_host_smoke> -DPLUGIN_DLL=<Mirage.vst3/Contents/x86_64-win/Mirage.vst3>
-#         -DROM=<mirage.bin> -DDISK=<SND-A01.img> [-DEDITOR_PNG=<out.png>] -P plugin_smoke.cmake
+#         -DROM=<boot.bin> -DDISK=<SND-A01.img> [-DEDITOR_PNG=<out.png>] -P plugin_smoke.cmake
 # The bundle (the Mirage.vst3 folder) holds the DLL in Contents/x86_64-win.
 # With EDITOR_PNG the tool captures the editor instead, and the file must
 # start with the PNG signature. With -DMIDI_OUT=ON it runs the MIDI-out check

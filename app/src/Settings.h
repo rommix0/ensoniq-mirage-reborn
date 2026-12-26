@@ -6,8 +6,10 @@ class Settings {
  public:
   Settings();
 
-  juce::String romPath() const;
-  void setRomPath(const juce::String& path);
+  // The user's own boot ROM file; empty = the built-in ROM. (The older key
+  // "romPath" was saved by the app itself and is only read by the plugin.)
+  juce::String customRomPath() const;
+  void setCustomRomPath(const juce::String& path);
   juce::String lastDiskDir() const;
   void setLastDiskDir(const juce::String& dir);
   // The AudioDeviceManager state (AudioEngine::saveAudioState); null if none saved.

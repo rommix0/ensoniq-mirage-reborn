@@ -2,6 +2,7 @@
 // and the known boot ROM hash (host/include/mirage/boot_rom.h).
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <set>
@@ -224,16 +225,15 @@ TEST_CASE("digits and arrows map to keys; other chars don't", "[panel_layout]") 
   REQUIRE(panelKeyForShortcut(ShortcutKey::Escape) == PanelKey::Cancel);
 }
 
-TEST_CASE("known boot ROM hash matches", "[boot_rom]") {
-  REQUIRE(kKnownBootRomSha1[0] == 0xec);
-  REQUIRE(kKnownBootRomSha1[19] == 0x6d);
-  std::array<uint8_t, 20> other = kKnownBootRomSha1;
+TEST_CASE("known boot ROMs: the built-in one and the original", "[boot_rom]") {
+  const auto rom = builtInBootRom();
+  const auto file = mirage_test::bootRomBytes();
+  REQUIRE(std::equal(rom.begin(), rom.end(), file.begin(), file.end()));  // rom/boot.bin
+  REQUIRE(Machine(rom).romSha1() == kBuiltInBootRomSha1);
+  REQUIRE(isKnownBootRom(kBuiltInBootRomSha1));
+  REQUIRE(isKnownBootRom(kOriginalBootRomSha1));
+  auto other = kBuiltInBootRomSha1;
   other[7] ^= 1;
-  REQUIRE(isKnownBootRom(kKnownBootRomSha1));
   REQUIRE_FALSE(isKnownBootRom(other));
   REQUIRE_FALSE(isKnownBootRom(std::array<uint8_t, 20>{}));
-
-  REQUIRE_ASSET(romPath());
-  const Machine m(mirage_test::bootRomBytes());
-  REQUIRE(isKnownBootRom(m.romSha1()));
 }

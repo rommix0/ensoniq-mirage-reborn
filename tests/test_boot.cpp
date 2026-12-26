@@ -54,12 +54,11 @@ bool shows(const DisplayState& d, uint16_t romWord) {
 
 constexpr uint16_t kUd = 0x387A, kNd = 0x2A7A, kOs = 0xFDB7;  // boot-rom.md section 8
 
-// One pass of the ROM's filter calibration $F571 (filters.md 4), seen at its
-// exit $F5AC: B is the cutoff CV it settled on, Y the count of its last
-// measurement ($81-$84 when it converged; 0 or >= $FA0 when it gave up).
+// One pass of the ROM's filter calibration $F571 (filters.md 4), seen as the OS
+// gets control back: the offset from CV $7A that the ROM stored in the voice's
+// record (at U + $18).
 struct Calibration {
-  uint8_t cv = 0;
-  uint16_t count = 0;
+  int offset = 0;
   uint64_t cycle = 0;
 };
 
@@ -81,14 +80,22 @@ struct BootRun {
 // `seconds`.
 BootRun boot(Machine& m, uint64_t seconds, bool untilSettled = false) {
   BootRun out;
-  m.setTrace([&out, &m](uint16_t pc, const Regs& r) {
+  uint16_t record = 0;  // U at the entry to $F571, until it returns
+  m.setTrace([&out, &m, &record](uint16_t pc, const Regs& r) {
     if (pc >= 0x8000 && pc < 0xE000) out.ranFromRam = true;
     if (pc == 0x800E) {
       out.jumpedTo800E = true;
       ++out.handOffs;
+      record = 0;  // a reboot from inside the routine ("O.S."), not a return
     }
-    if (pc == 0xF571) out.calibrateB.push_back(r.b);
-    if (pc == 0xF5AC) out.calibrations.push_back({r.b, r.y, m.cycles()});
+    if (pc == 0xF571) {
+      out.calibrateB.push_back(r.b);
+      record = r.u;
+    }
+    if (record != 0 && pc >= 0x8000 && pc < 0xE000) {
+      out.calibrations.push_back({int8_t(m.peek(uint16_t(record + 0x18))), m.cycles()});
+      record = 0;
+    }
   });
   uint64_t lastSectors = m.fdc().sectorsRead(), quietTicks = 0, litTicks = 0;
   for (uint64_t t = 0; t < seconds * 100; ++t) {
@@ -108,22 +115,19 @@ BootRun boot(Machine& m, uint64_t seconds, bool untilSettled = false) {
   return out;
 }
 
-// The OS calibrated all 8 filters, each converging (filters.md 4) near the
-// OS's centre CV $7A, and the last one finished by `bySeconds` (7.69 s measured,
-// boot-rom.md 13.6).
+// The OS calibrated all 8 filters, each within a step of the centre CV $7A (the
+// model's filters are in tune, filters.md 4), and the last one finished by
+// `bySeconds` (about 7 s with the built-in ROM).
 void checkCalibrated(const BootRun& r, double bySeconds) {
   REQUIRE(r.calibrations.size() == 8);
-  for (const Calibration& c : r.calibrations) {
-    CHECK(c.count >= 0x81);
-    CHECK(c.count <= 0x84);
-    CHECK(int(c.cv) >= 0x7A - 8);
-    CHECK(int(c.cv) <= 0x7A + 8);
-  }
+  for (const Calibration& c : r.calibrations) CHECK(std::abs(c.offset) <= 1);
   CHECK(double(r.calibrations.back().cycle) / kSecond < bySeconds);
 }
 
-#define LOAD_ROM(var)                                                           \
-  const auto var##File = romPath();                                             \
+#define LOAD_ROM(var) LOAD_ROM_FILE(var, romPath())
+#define LOAD_ORIGINAL_ROM(var) LOAD_ROM_FILE(var, originalRomPath())
+#define LOAD_ROM_FILE(var, path)                                                \
+  const auto var##File = path;                                                  \
   REQUIRE_ASSET(var##File);                                                     \
   const std::vector<uint8_t> var = loadFile(var##File);                         \
   REQUIRE(var.size() == 4096)
@@ -161,8 +165,8 @@ TEST_CASE("boot: SND-A01 loads the OS and runs it from RAM", "[assets]") {
 
 // The OS calls the ROM's filter calibration $F571 once per filter, which
 // times each filter's self-oscillation through the DOC A/D (filters.md 4),
-// then enters its main loop and scans the display (about 7.7 s). The display
-// goes dark again while the OS loads the lower sound (until about 15.7 s
+// then enters its main loop and scans the display (about 7 s). The display
+// goes dark again while the OS loads the lower sound (until about 15 s
 // with the FDC model's cumulative sector layout, fdc.md), so it is
 // sampled over the whole 10 s.
 TEST_CASE("boot: SND-A01 lights the display within 10 s", "[assets]") {
@@ -178,7 +182,7 @@ TEST_CASE("boot: SND-A01 lights the display within 10 s", "[assets]") {
 }
 
 // The whole boot: the OS calibrates the 8 filters in the 2.2 s after its
-// start (5.52 s), then loads the lower sound and settles (17.7 s).
+// start (4.77 s), then loads the lower sound and settles.
 TEST_CASE("boot: SND-A01 calibrates its filters and finishes booting", "[assets]") {
   LOAD_ROM(rom);
   const auto disk = assetPath(kSndA01);
@@ -188,7 +192,7 @@ TEST_CASE("boot: SND-A01 calibrates its filters and finishes booting", "[assets]
   m.powerOn();
   const BootRun r = boot(m, 30, true);
   checkCalibrated(r, 8.5);
-  CHECK(r.cycles < 20 * kSecond);  // settled (17.7 s measured) before the cap
+  CHECK(r.cycles < 20 * kSecond);  // settled before the cap
   CHECK(r.sawLit);
   CHECK_FALSE(r.sawUd);
   CHECK(m.fdc().sectorsRead() > kBootSectors);  // the OS loaded a sound
@@ -232,7 +236,7 @@ TEST_CASE("boot: EnsoniqOS masos calibrates its filters and boots", "[assets]") 
   const BootRun r = boot(m, 30, true);
   checkCalibrated(r, 8.5);
   CHECK(r.jumpedTo800E);
-  CHECK(r.cycles < 20 * kSecond);  // 17.7 s measured
+  CHECK(r.cycles < 20 * kSecond);
   CHECK(r.sawLit);
   CHECK_FALSE(r.sawUd);
   CHECK(m.fdc().sectorsRead() > kBootSectors);  // the OS loaded a sound
@@ -249,7 +253,7 @@ TEST_CASE("boot: the Soundprocess OS disk calibrates its filters and boots", "[a
   const BootRun r = boot(m, 30, true);
   checkCalibrated(r, 8.5);
   CHECK(r.jumpedTo800E);
-  CHECK(r.cycles < 20 * kSecond);  // 16.6 s measured
+  CHECK(r.cycles < 20 * kSecond);
   CHECK(r.sawLit);
   CHECK_FALSE(r.sawUd);
   CHECK(m.fdc().sectorsRead() > kBootSectors);  // the OS loaded a sound
@@ -325,11 +329,28 @@ TEST_CASE("boot: a Soundprocess sound pack boots its own OS", "[assets]") {
   CHECK(ranFor(m.cycles(), 11 * kSecond));
 }
 
+// The built-in ROM calibrates whatever B is, so the same disks boot.
+TEST_CASE("boot: a pre-3.0 OS boots on the built-in ROM", "[assets]") {
+  LOAD_ROM(rom);
+  const auto disk = assetPath("Ensoniq Mirage - eBay Bundle/IMG/#2-1-ebs.img");
+  REQUIRE_ASSET(disk);
+  Machine m(rom);
+  m.insertDisk(DiskImage::loadFile(disk));
+  m.powerOn();
+  const BootRun r = boot(m, 30, true);
+  CHECK(r.handOffs == 1);
+  checkCalibrated(r, 8.5);
+  CHECK(r.cycles < 20 * kSecond);
+  CHECK(r.sawLit);
+  CHECK(m.fdc().sectorsRead() > kBootSectors);  // the OS loaded a sound
+  CHECK(m.cpu().illegalCount() == 0);
+}
+
 // A pre-3.0 OS (boot-rom.md 13.8) calls the ROM's filter calibration $F571
 // without B=$10, so the ROM shows "O.S." and cold-boots, reloading the OS
 // every 9.9 s for ever. This is the ROM's own check, not an emulator fault.
-TEST_CASE("boot: a pre-3.0 OS is refused with \"O.S.\" and the ROM reboots", "[assets]") {
-  LOAD_ROM(rom);
+TEST_CASE("boot: the original ROM refuses a pre-3.0 OS with \"O.S.\" and reboots", "[assets]") {
+  LOAD_ORIGINAL_ROM(rom);
   const auto disk = assetPath("Ensoniq Mirage - eBay Bundle/IMG/#2-1-ebs.img");
   REQUIRE_ASSET(disk);
   Machine m(rom);
@@ -408,8 +429,8 @@ TEST_CASE("boot: a disk of LCG noise is jumped into and the CPU keeps executing"
 // DRQ that never comes, because the motor is off (PB4=1 since the hand-off)
 // and the ROM has no time-outs (boot-rom.md 5.1). Hardware would hang the same
 // way; the host just keeps counting cycles.
-TEST_CASE("boot: an all-$FF disk ends with the CPU parked in SYNC; the host runs on", "[assets]") {
-  LOAD_ROM(rom);
+TEST_CASE("boot: an all-$FF disk ends with the original ROM parked in SYNC; the host runs on", "[assets]") {
+  LOAD_ORIGINAL_ROM(rom);
   Machine m(rom);
   m.insertDisk(DiskImage::fromBytes(std::vector<uint8_t>(DiskImage::kImageBytes, 0xFF)));
   m.powerOn();
@@ -427,8 +448,12 @@ TEST_CASE("boot: an all-$FF disk ends with the CPU parked in SYNC; the host runs
   CHECK(ranFor(m.cycles(), 11 * kSecond));
 }
 
-TEST_CASE("machine trace is called before each instruction with its PC", "[assets]") {
-  LOAD_ROM(rom);
+TEST_CASE("machine trace is called before each instruction with its PC") {
+  std::vector<uint8_t> rom(4096, 0x12);
+  const uint8_t code[] = {0x4F, 0x8E, 0xC0, 0x00};  // $F000: CLRA; LDX #$C000
+  std::copy(std::begin(code), std::end(code), rom.begin());
+  rom[0xFFE] = 0xF0;
+  rom[0xFFF] = 0x00;
   Machine m(rom);
   m.powerOn();
   std::vector<uint16_t> pcs;
@@ -440,10 +465,9 @@ TEST_CASE("machine trace is called before each instruction with its PC", "[asset
   m.runCycles(1);                      // LDX # (3 cycles)
   m.setTrace(nullptr);
   m.runCycles(100);
-  // Reset entry $FC7F: CLRA, then LDX #$C000.
   REQUIRE(pcs.size() == 2);
-  CHECK(pcs[0] == 0xFC7F);
-  CHECK(pcs[1] == 0xFC80);
+  CHECK(pcs[0] == 0xF000);
+  CHECK(pcs[1] == 0xF001);
 }
 
 TEST_CASE("machine trace skips steps spent waiting in SYNC") {

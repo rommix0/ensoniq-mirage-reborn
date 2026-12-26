@@ -221,21 +221,17 @@ void MirageEditor::buildMachineView() {
 }
 
 void MirageEditor::updateView() {
-  // The prompt follows the processor: a machine whose view is not built yet
-  // (the state lock was busy) shows neither the panel nor the ROM prompt.
-  const bool machine = proc_.host() != nullptr;
+  // A machine whose view is not built yet (the state lock was busy) shows
+  // neither the panel nor the prompt.
   const bool showPanel = panel_ != nullptr && problem_.isEmpty();
-  const bool showPrompt = !machine || problem_.isNotEmpty();
+  const bool showPrompt = problem_.isNotEmpty();
   if (panel_) panel_->setVisible(showPanel);
   message_.setVisible(showPrompt);
   romButton_.setVisible(showPrompt);
   if (!showPanel) releaseHeldKeys(true);
   if (showPrompt) {
-    message_.setText(problem_.isNotEmpty() ? problem_
-                                           : juce::String("No Mirage boot ROM was found. The plugin is silent "
-                                                          "until you choose one (a 4096-byte file)."),
-                     juce::dontSendNotification);
-    romButton_.setButtonText(machine ? "Choose ROM" : "Choose the Mirage boot ROM");
+    message_.setText(problem_, juce::dontSendNotification);
+    romButton_.setButtonText("Choose ROM");
   }
   resized();
   repaint();
@@ -281,8 +277,24 @@ juce::PopupMenu MirageEditor::getMenuForIndex(int index, const juce::String&) {
   } else if (index == 1) {
     m.addCommandItem(&commands_, cmdReset);
     m.addCommandItem(&commands_, cmdPanic);
+    m.addSeparator();
+    const auto custom = customBootRom();
+    juce::PopupMenu rom;
+    rom.addItem(romBuiltIn, "Built-in", true, custom.isEmpty());
+    rom.addItem(romChoose, custom.isEmpty() ? juce::String("Use a ROM file...") : juce::File(custom).getFileName() + "...",
+                true, custom.isNotEmpty());
+    m.addSubMenu("Boot ROM for new Mirages", rom);
   }
   return m;
+}
+
+void MirageEditor::menuItemSelected(int id, int) {
+  if (id == romBuiltIn) {
+    setCustomBootRom({});
+  } else if (id == romChoose) {
+    browseForRom("Choose a boot ROM for new Mirages",
+                 [](MirageEditor&, const juce::File& file) { return setCustomBootRom(file.getFullPathName()); });
+  }
 }
 
 void MirageEditor::getAllCommands(juce::Array<juce::CommandID>& c) {
@@ -399,19 +411,27 @@ void MirageEditor::afterDiscard(std::function<void()> then) {
 // ---- The boot ROM ----------------------------------------------------------
 
 void MirageEditor::chooseRom() {
-  chooser_ = std::make_unique<juce::FileChooser>("Choose the Mirage boot ROM", juce::File(), "*.bin;*");
+  browseForRom("Choose the boot ROM this project was saved with", [](MirageEditor& e, const juce::File& file) {
+    if (!rememberBootRom(file)) return false;
+    // Never waits for the state lock: when it is busy, the processor's timer
+    // builds the machine and tick() sees it.
+    e.proc_.requestStartMachine();
+    e.tick();
+    return true;
+  });
+}
+
+void MirageEditor::browseForRom(const juce::String& title,
+                                std::function<bool(MirageEditor&, const juce::File&)> use) {
+  chooser_ = std::make_unique<juce::FileChooser>(title, juce::File(), "*.bin;*");
   juce::Component::SafePointer<MirageEditor> safe(this);
   chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                        [safe](const juce::FileChooser& fc) {
+                        [safe, use = std::move(use)](const juce::FileChooser& fc) {
                           const auto file = fc.getResult();
                           if (safe == nullptr || file == juce::File()) return;
-                          if (!setBootRom(file))
-                            return safe->showError("Not a Mirage boot ROM",
-                                                   file.getFileName() + " is not a 4096-byte boot ROM.");
-                          // Never waits for the state lock: when it is busy, the
-                          // processor's timer builds the machine and tick() sees it.
-                          safe->proc_.requestStartMachine();
-                          safe->tick();
+                          if (!use(*safe, file))
+                            safe->showError("Not a Mirage boot ROM",
+                                            file.getFileName() + " is not a 4096-byte boot ROM.");
                         });
 }
 

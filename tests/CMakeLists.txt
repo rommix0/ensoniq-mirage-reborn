@@ -34,5 +34,6 @@ target_link_libraries(mirage_tests PRIVATE mirage_engine mirage_host mirage_cli_
 target_include_directories(mirage_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src)
 target_compile_definitions(mirage_tests PRIVATE
   MIRAGE_ASSET_ROOT="${MIRAGE_ASSET_ROOT}"
-  MIRAGE_ROM="${MIRAGE_ROM}")
+  MIRAGE_ROM="${MIRAGE_BUILT_IN_ROM}"
+  MIRAGE_ORIGINAL_ROM="${MIRAGE_ORIGINAL_ROM}")
 catch_discover_tests(mirage_tests)

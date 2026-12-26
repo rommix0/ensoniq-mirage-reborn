@@ -35,9 +35,9 @@ TEST_CASE("sha1: published test vectors") {
   CHECK(sha(std::string(1000000, 'a')) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
 }
 
-TEST_CASE("sha1: the real boot ROM matches the known firmware hash", "[assets]") {
-  REQUIRE_ASSET(romPath());
-  const auto rom = mirage_test::bootRomBytes();
+TEST_CASE("sha1: the original boot ROM matches the known firmware hash", "[assets]") {
+  REQUIRE_ASSET(originalRomPath());
+  const auto rom = mirage_test::loadBytes(originalRomPath());
   CHECK(hex(sha1(rom)) == "ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d");
   CHECK(hex(Machine(rom).romSha1()) == "ec6ea5613eeafd21d8f3a7431a35a6ff16eed56d");
 }

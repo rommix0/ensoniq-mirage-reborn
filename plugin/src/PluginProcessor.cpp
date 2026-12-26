@@ -8,6 +8,7 @@
 
 #include "ImportDialog.h"
 #include "PluginEditor.h"
+#include "mirage/boot_rom.h"
 
 namespace {
 
@@ -46,6 +47,19 @@ juce::String text(const std::filesystem::path& p) {
   return juce::String::fromUTF8(reinterpret_cast<const char*>(u.data()), (int)u.size());
 }
 
+std::optional<std::array<uint8_t, 20>> snapshotRomSha(const juce::MemoryBlock& machine) {
+  std::array<uint8_t, 20> sha;
+  if (machine.getSize() < kSnapshotShaOffset + sha.size()) return std::nullopt;
+  machine.copyTo(sha.data(), (int)kSnapshotShaOffset, sha.size());
+  return sha;
+}
+
+// The SHA-1 of the ROM a project was saved with; nullopt if it holds no machine.
+std::optional<std::array<uint8_t, 20>> savedRomSha(const juce::MemoryBlock& blob) {
+  const auto d = decodePluginState(blob.getData(), blob.getSize());
+  return d ? snapshotRomSha(d->machine) : std::nullopt;
+}
+
 void setParameterValue(juce::AudioProcessorValueTreeState& params, const juce::String& id, float value) {
   if (auto* p = params.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(value));
 }
@@ -82,14 +96,14 @@ bool MirageProcessor::requestStartMachine() {
 }
 
 bool MirageProcessor::startMachineLocked() {
-  startPending_ = false;
+  startPending_ = romSwitchPending_ = false;
   // A project's Mirage kept unrestored (silent_: no machine runs) may need
-  // another ROM: rebuild from the one found now.
+  // another ROM: rebuild from the one it was saved with, if it can be found now.
   const bool unrestored = !keptBlob_.isEmpty() && !restorePending_;
   if (host_ && !unrestored) return true;
-  juce::File file;
-  const auto rom = findBootRom(file);
-  if (!rom) return host_ != nullptr;
+  std::optional<juce::MemoryBlock> rom;
+  if (const auto sha = unrestored ? savedRomSha(keptBlob_) : std::nullopt) rom = findBootRom(*sha);
+  if (!rom) rom = host_ ? hostRom_ : defaultBootRom();
   if (host_ && *rom == hostRom_) {  // the same ROM (so the same SHA-1): only retry the restore
     restoreLocked(juce::MemoryBlock(keptBlob_));
     return true;
@@ -397,18 +411,29 @@ void MirageProcessor::restoreLocked(const juce::MemoryBlock& blob) {
   setParameterValue(params, "inputGain", d->inputGain);
   editorW_ = d->editorW;
   editorH_ = d->editorH;
-  if (d->machine.isEmpty()) {  // saved before any ROM was found: nothing to restore
+  if (d->machine.isEmpty()) {  // saved by 0.3.0 before any ROM was found: nothing to restore
     keptBlob_.reset();
     return setRestoreProblem({});
   }
-  if (!host_) return setRestoreProblem("Choose the Mirage boot ROM to restore this project's Mirage.");
   const auto* bytes = static_cast<const uint8_t*>(d->machine.getData());
   const size_t size = d->machine.getSize();
-  const auto sha = host_->romSha1();
-  if (size >= kSnapshotShaOffset + sha.size() && !std::equal(sha.begin(), sha.end(), bytes + kSnapshotShaOffset))
-    return setRestoreProblem("This project's Mirage was saved with boot ROM " +
-                      juce::String::toHexString(bytes + kSnapshotShaOffset, (int)sha.size(), 0) +
-                      "; choose that ROM to restore it.");
+  if (const auto sha = snapshotRomSha(d->machine); sha && *sha != host_->romSha1()) {
+    if (!findBootRom(*sha))
+      return setRestoreProblem("This project's Mirage was saved with " +
+                               juce::String(*sha == mirage::kOriginalBootRomSha1
+                                                ? "Ensoniq's original boot ROM (mirage.bin)"
+                                                : "boot ROM " + juce::String::toHexString(sha->data(), 20, 0)) +
+                               "; choose that ROM to restore it.");
+    // Its ROM is at hand: rebuild the machine from it, which restores this blob.
+    // The host is only ever replaced on the message thread, so a DAW that sets
+    // the state on another one leaves it to the 10 Hz timer (silent until then).
+    if (juce::MessageManager::existsAndIsCurrentThread()) {
+      startMachineLocked();
+      return;
+    }
+    romSwitchPending_ = true;
+    return setRestoreProblem("Restoring this project's Mirage with the boot ROM it was saved with...");
+  }
   std::unique_ptr<mirage::Machine> m;
   try {
     m = host_->buildMachine(std::span<const uint8_t>(bytes, size));
@@ -434,7 +459,7 @@ void MirageProcessor::timerCallback() {
   }
   std::unique_lock lock(stateMutex_, std::try_to_lock);
   if (!lock.owns_lock()) return;  // a state call is running: next tick
-  if (startPending_) startMachineLocked();
+  if (startPending_ || romSwitchPending_) startMachineLocked();
   freeRetired();
   if (!session_) return;
   const juce::ScopedValueSetter held(sessionHeld_, true);
