@@ -8,7 +8,6 @@ using juce::Colour;
 using juce::Point;
 using juce::Rectangle;
 
-const Colour kSurround{0xff101012};  // around the panel when the window's aspect differs
 const Colour kCaseTop{0xff2c2c30}, kCaseBottom{0xff222225};
 const Colour kLipTop{0xff1b1b1e}, kLipBottom{0xff111113};
 const Colour kWell{0xff0b0b0d};      // the recess around each cap
@@ -340,7 +339,6 @@ void PanelComponent::resized() {
 }
 
 void PanelComponent::paint(juce::Graphics& g) {
-  g.fillAll(kSurround);
   g.addTransform(panelToLocal());
   paintCase(g);
   paintLegends(g);
@@ -349,20 +347,25 @@ void PanelComponent::paint(juce::Graphics& g) {
   paintDrive(g);
 }
 
+// The case fills the component: past the panel's own edges too when the shape
+// differs (a maximised window, or a host that forces a size).
 void PanelComponent::paintCase(juce::Graphics& g) const {
   const auto& geo = mirage::panelGeometry();
-  const float w = geo.width, lip = geo.lipY;
+  const float lip = geo.lipY;
+  // A unit more than the component on each side, so no edge is left unpainted.
+  const auto area = getLocalBounds().toFloat().transformedBy(panelToLocal().inverted()).expanded(1.0f);
+  const float x = area.getX(), w = area.getWidth(), top = area.getY();
   g.setGradientFill(juce::ColourGradient(kCaseTop, 0.0f, 0.0f, kCaseBottom, 0.0f, lip, false));
-  g.fillRect(0.0f, 0.0f, w, lip);
+  g.fillRect(x, top, w, lip - top);
   g.setColour(Colour(0xff3d3d42));
-  g.fillRect(0.0f, 0.0f, w, 1.2f);
+  g.fillRect(x, top + 1.0f, w, 1.2f);
   // The front lip, below a crease.
   g.setGradientFill(juce::ColourGradient(kLipTop, 0.0f, lip, kLipBottom, 0.0f, geo.height, false));
-  g.fillRect(0.0f, lip, w, geo.height - lip);
+  g.fillRect(x, lip, w, area.getBottom() - lip);
   g.setColour(Colour(0xff08080a));
-  g.fillRect(0.0f, lip - 1.0f, w, 2.0f);
+  g.fillRect(x, lip - 1.0f, w, 2.0f);
   g.setColour(Colour(0xff35353a));
-  g.fillRect(0.0f, lip + 1.0f, w, 0.8f);
+  g.fillRect(x, lip + 1.0f, w, 0.8f);
 }
 
 // The recesses under the caps, the labels above them, the rules and the

@@ -77,8 +77,8 @@ Nothing else is a parameter: panel keys and OS parameters belong to the OS and
 are not automatable. There are no plugin presets; sounds live on disks.
 
 **The editor** is the replica panel (the same artwork as the app) with a small
-menu bar above it and the status strip below it. It resizes and keeps the
-panel's aspect ratio (at least 500 px wide); its size is saved with the project.
+menu bar above it and the status strip below it. It resizes and keeps its
+shape (at least 500 px wide), the panel's case filling any space left over; its size is saved with the project.
 It can be closed and reopened at any time: the machine and its disk live in the
 plugin, not the editor. Panel keyboard shortcuts work while the editor has
 keyboard focus, as in the app (`docs/app.md`, "Panel keyboard shortcuts"); Ctrl

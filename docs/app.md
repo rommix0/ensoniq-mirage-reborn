@@ -58,7 +58,8 @@ audio device nor the ROM and is there to review the dialog's layout.
 
 The window is the replica panel (display, keypad, drive bezel with the LED and
 the disk's file name, volume slider) above a one-line status strip.
-It resizes and letterboxes to keep the panel's aspect ratio.
+It keeps the panel's shape when resized. Where it cannot (maximised), the
+panel's case fills the rest of the window.
 
 - **Mouse:** a left click on a panel button presses that key for as long as the
   button is held (right and middle clicks do nothing).

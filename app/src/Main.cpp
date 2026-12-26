@@ -156,7 +156,7 @@ class MirageApplication : public juce::JUCEApplication {
 
     window_ = std::make_unique<MainWindow>(*host_, *engine_, settings_);
     if (settings_.windowState().isNotEmpty())
-      window_->restoreWindowStateFromString(settings_.windowState());
+      window_->restoreState(settings_.windowState());
 
     if (!mirage::isKnownBootRom(host_->romSha1()))
       juce::AlertWindow::showMessageBoxAsync(

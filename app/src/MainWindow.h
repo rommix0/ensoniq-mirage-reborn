@@ -77,6 +77,8 @@ class MainWindow : public juce::DocumentWindow,
   MainWindow(mirage::RealtimeHost& host, AudioEngine& engine, Settings& settings);
   ~MainWindow() override;
 
+  // The state saved by an earlier run, brought to the panel's shape and on screen.
+  void restoreState(const juce::String& state);
   void closeButtonPressed() override;
   void activeWindowStatusChanged() override;
   MirageContent& content() { return *content_; }
@@ -85,6 +87,19 @@ class MainWindow : public juce::DocumentWindow,
   void requestQuit();
 
  private:
+  // Keeps the panel's shape: what the window has around the panel (menu bar,
+  // strip, frame) is constant, the rest follows the panel's aspect ratio.
+  class PanelShape : public juce::ComponentBoundsConstrainer {
+   public:
+    explicit PanelShape(const PanelComponent& panel) : panel_(panel) {}
+    void checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& old,
+                     const juce::Rectangle<int>& limits, bool top, bool left, bool bottom,
+                     bool right) override;
+
+   private:
+    const PanelComponent& panel_;
+  };
+
   enum CommandIds {
     cmdOpenDisk = 1,
     cmdNewBlankDisk,
@@ -140,6 +155,7 @@ class MainWindow : public juce::DocumentWindow,
   Settings& settings_;
   juce::ApplicationCommandManager commands_;
   MirageContent* content_ = nullptr;  // owned by the window
+  std::unique_ptr<PanelShape> shape_;
   juce::Array<juce::MidiDeviceInfo> midiInputs_, midiOutputs_;  // as of the last menu build
   struct HeldKey {
     int keyCode;  // juce::KeyPress key code, polled with isKeyCurrentlyDown

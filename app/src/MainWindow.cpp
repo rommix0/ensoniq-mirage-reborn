@@ -153,13 +153,17 @@ MainWindow::MainWindow(mirage::RealtimeHost& host, AudioEngine& engine, Settings
   content_ = new MirageContent(host, engine);
   setContentOwned(content_, true);
   setResizable(true, true);
-  setResizeLimits(500, 200, 8000, 4000);  // the panel letterboxes to keep its aspect ratio
 
   commands_.registerAllCommandsForTarget(this);
   commands_.setFirstCommandTarget(this);
   addKeyListener(commands_.getKeyMappings());
   addKeyListener(this);
   setMenuBar(this);
+  shape_ = std::make_unique<PanelShape>(content_->panel());
+  shape_->setMinimumWidth(500);
+  shape_->setMinimumOnscreenAmounts(0x10000, 16, 24, 16);  // as DocumentWindow's own
+  setConstrainer(shape_.get());
+  setBoundsConstrained(getBounds());  // the menu bar took its height from the panel's
 
   refreshDiskState();
   diskTimer_.startTimerHz(10);
@@ -179,7 +183,35 @@ MainWindow::~MainWindow() {
   chooser_.reset();
   removeKeyListener(this);
   setMenuBar(nullptr);
+  setConstrainer(nullptr);
   clearContentComponent();
+}
+
+void MainWindow::PanelShape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& old,
+                                         const juce::Rectangle<int>& limits, bool top, bool left,
+                                         bool bottom, bool right) {
+  ComponentBoundsConstrainer::checkBounds(bounds, old, limits, top, left, bottom, right);
+  const auto& geo = mirage::panelGeometry();
+  const int extraW = old.getWidth() - panel_.getWidth(), extraH = old.getHeight() - panel_.getHeight();
+  if ((top || bottom) && !(left || right))
+    bounds.setWidth(std::max(getMinimumWidth(),
+                             juce::roundToInt((bounds.getHeight() - extraH) * geo.width / geo.height) + extraW));
+  const int h = juce::roundToInt((bounds.getWidth() - extraW) * geo.height / geo.width) + extraH;
+  if (top)
+    bounds.setTop(bounds.getBottom() - h);
+  else
+    bounds.setHeight(h);
+}
+
+void MainWindow::restoreState(const juce::String& state) {
+  if (!restoreWindowStateFromString(state) || isFullScreen()) return;
+  setBoundsConstrained(getBounds());
+  if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getBounds())) {
+    auto area = display->userArea;
+    if (auto* peer = getPeer())
+      if (const auto frame = peer->getFrameSizeIfPresent()) frame->subtractFrom(area);
+    setBoundsConstrained(getBounds().constrainedWithin(area));
+  }
 }
 
 void MainWindow::closeButtonPressed() { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
