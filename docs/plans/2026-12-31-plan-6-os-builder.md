@@ -44,7 +44,7 @@ The spec's section 9 put the OS core first because speed is the main risk. That 
 | `oskit/CMakeLists.txt` | Library `mirage_oskit` |
 | `oskit/include/mirage/os_source.h`, `oskit/src/os_source.cpp` | Module headers, the OS folder, project files |
 | `oskit/include/mirage/os_build.h`, `oskit/src/os_build.cpp` | Generated include, assembling, checks |
-| `oskit/src/process.h`, `oskit/src/process.cpp` | Run a program with arguments, a working folder and a time limit |
+| `oskit/src/run_process.h`, `oskit/src/run_process.cpp` | Run a program with arguments, a working folder and a time limit |
 | `oskit/include/mirage/os_disk.h`, `oskit/src/os_disk.cpp` | OS bytes to a `DiskImage` |
 | `tests/fixtures/toy_os/` | `core.asm`, `tail.asm`, `modules/octave.asm`, `modules/trill.asm` |
 | `tests/test_os_source.cpp`, `test_os_build.cpp`, `test_os_disk.cpp` | Tests |
@@ -149,7 +149,7 @@ Also `os: checkProject refuses` with one `SECTION` each: an unknown module; an u
 
 ### Task 2: Assemble and check
 
-**Files:** Create `process.h`, `process.cpp`, `os_build.h`, `os_build.cpp`, `tests/test_os_build.cpp`. Modify the root and `tests/` `CMakeLists.txt`: cache variable `MIRAGE_ASM6809` (FILEPATH, default from `find_program(asm6809)`), passed to the tests as a definition.
+**Files:** Create `run_process.h`, `run_process.cpp`, `os_build.h`, `os_build.cpp`, `tests/test_os_build.cpp`. Modify the root and `tests/` `CMakeLists.txt`: cache variable `MIRAGE_ASM6809` (FILEPATH, default from `find_program(asm6809)`), passed to the tests as a definition.
 
 **Interfaces:**
 - Consumes: Task 1's types.
@@ -159,7 +159,7 @@ Also `os: checkProject refuses` with one `SECTION` each: an unknown module; an u
 struct BuildResult { std::vector<uint8_t> ram; int codeBytes = 0, freeBytes = 0; };  // ram: 15,872 bytes
 std::string generateInclude(const OsSource&, const Project&);
 BuildResult buildOs(const OsSource&, const Project&, const std::filesystem::path& assembler);
-// process.h
+// run_process.h
 struct ProcessResult { int exitCode = 0; bool timedOut = false; std::string output; };  // stdout and stderr, first 64 KB
 ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std::string>& args,
                          const std::filesystem::path& cwd, std::chrono::milliseconds limit);

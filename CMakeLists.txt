@@ -15,6 +15,8 @@ set(MIRAGE_BUILT_IN_ROM "${CMAKE_CURRENT_SOURCE_DIR}/rom/boot.bin")
 # Optional: Ensoniq's own ROM, for the tests about its quirks. They skip without it.
 set(MIRAGE_ORIGINAL_ROM "${CMAKE_CURRENT_SOURCE_DIR}/mirage.bin" CACHE FILEPATH
     "Ensoniq's original boot ROM (4096 bytes), used by some tests only")
+# Optional: the asm6809 assembler, for the tests that build an OS. They skip without it.
+find_program(MIRAGE_ASM6809 asm6809 DOC "The asm6809 assembler, used by some tests only")
 
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8)
