@@ -86,7 +86,9 @@ What the parameters do: *Advanced Sampler's Guide*, "Program Parameters" and "Wa
 
 **Key split and tuning,** measured from OS 3.2 as a black box, within 2 cents from note 36 to 96:
 
-- MIDI notes 36-66 play the lower half, 67-96 the upper. Key index = note - 36. Notes outside 36-96 move by octaves into that range.
+- Key index = note - 36. The lower half plays a key if one of its usable wavesamples has a top key at or above it; every other key goes to the upper half. So the lower half's highest top key is the split: with 30, notes 36-66 are lower and 67-96 upper.
+- A key above every top key of the upper half still plays the upper half. Which wavesample it gets was not measured: use the last one considered.
+- Notes outside 36-96 move by octaves into that range.
 - With master tune 50, playback rate = `29411.76 × 2^(x/256)` samples per second, where `x = 256 × (coarse - 4) + fine - 78.4 + (256/12) × (note - r)` and `r` is 48 in the lower half, 72 in the upper.
 - Master tune adds `tune - 50` to `x` (measured from 25 to 99). It is byte 1 of the saved settings, `$8012` after the start.
 - The ROM's pitch routine takes octave and 1/256-octave steps, which fits this directly.
@@ -148,7 +150,7 @@ Assembly: the main loop calls `midi_poll`, which turns ring bytes into calls to 
 
 **Files:** Create `os/voice.asm`, `os/blocks.asm`, `os/sound.asm`, `tests/test_voice.py`.
 
-**Interfaces — produces:** `sound_builtin` fills both halves with one looped 256-byte sawtooth in page 0, with matching parameters: fine 126, coarse 4 in the lower half and 6 in the upper (concert pitch: note 69 is 440 Hz), loop 0-0, open filter, fast attack, full sustain, release about 0.1 s. It is used whenever a disk has no sound, so an OS disk always makes a noise.
+**Interfaces — produces:** `sound_builtin` fills both halves with one looped 256-byte sawtooth in page 0, with matching parameters: fine 126, coarse 4 in the lower half and 6 in the upper (concert pitch: note 69 is 440 Hz), loop 0-0, top key 30 in the lower half and 60 in the upper, open filter, fast attack, full sustain, release about 0.1 s. It is used whenever a disk has no sound, so an OS disk always makes a noise.
 
 - [ ] **Step 1: Write the failing tests.** For notes 36, 48, 60, 66, 67, 72, 84 and 96, `pitch` is within 5 cents of `440 × 2^((note-69)/12)`. After note-off the level falls below 1% within 0.5 s. A note held for 5 s does not change pitch or stop.
 - [ ] **Step 2: Run.** Expected: FAIL, no sound.
@@ -192,6 +194,7 @@ This task decides whether the design fits in a 1 MHz CPU. **Stop here and report
 - [ ] **Step 1: Write the failing tests** with generated sounds (a different sine per page range):
   - Sound 1, both halves, loads at start; the notes give the expected pitches.
   - Key map: 8 wavesamples with different top keys; every note from 36 to 96 plays the right one.
+  - The split moves with the lower half: with its highest top key at 20, 40 and 60, note 60 plays the upper half, then the lower, then the lower.
   - First wavesample = 3 skips the first three. In mix mode only every second one is used.
   - One-shot over pages `2C-33`: it plays 2,048 samples and stops, within 5%.
   - Loops `1E-1E`, `3C-3D`, `60-FE` and `B0-E0` run for 3 s with no gap above 1 ms and no wrong page heard.
