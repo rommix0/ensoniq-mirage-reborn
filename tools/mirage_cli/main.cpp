@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +22,8 @@
 #include "mirage/disasm6809.h"
 #include "mirage/disk_image.h"
 #include "mirage/machine.h"
+#include "mirage/os_build.h"
+#include "mirage/os_disk.h"
 #include "mirage/panel.h"
 #include "mirage/wav_writer.h"
 #include "non_interactive.h"
@@ -81,7 +84,15 @@ int usage() {
       "      --save-disk writes the disk in the drive (a 450,560-byte image) at the\n"
       "      end of the run, e.g. after saving a sound from the panel; it fails\n"
       "      (exit 1) if there is no disk, a track is unformatted or the file\n"
-      "      cannot be written.\n",
+      "      cannot be written.\n"
+      "\n"
+      "  mirage_cli build-os PROJECT --source DIR --out FILE\n"
+      "                      [--sounds-from DISK] [--asm EXE]\n"
+      "      Assembles the OS modules in DIR chosen by the project file and writes a\n"
+      "      bootable disk (.edm: Giebler format, else raw). --sounds-from starts\n"
+      "      from a copy of that disk, so its sounds are kept. --asm is the asm6809\n"
+      "      assembler; without it, asm6809 beside mirage_cli or on the PATH is used.\n"
+      "      See docs/os-builder.md.\n",
       stderr);
   return 2;
 }
@@ -292,11 +303,64 @@ int run(int argc, char** argv) {
   return 0;
 }
 
+// ---- build-os ----------------------------------------------------------------
+
+int buildOs(int argc, char** argv) {
+  if (argc < 1 || argv[0][0] == '-') return usage();
+  const std::string projectPath = argv[0];
+  std::string source, out, soundsFrom, assembler;
+  for (int i = 1; i < argc; i += 2) {
+    const std::string_view opt = argv[i];
+    std::string* value = opt == "--source"        ? &source
+                         : opt == "--out"         ? &out
+                         : opt == "--sounds-from" ? &soundsFrom
+                         : opt == "--asm"         ? &assembler
+                                                  : nullptr;
+    if (!value || i + 1 >= argc) return usage();
+    *value = argv[i + 1];
+  }
+  if (source.empty() || out.empty()) return usage();
+
+  const auto fail = [](const std::string& message) {
+    std::fprintf(stderr, "%s\n", message.c_str());
+    return 1;
+  };
+  std::ifstream file(projectPath, std::ios::binary);
+  if (!file) return fail(projectPath + ": cannot be read");
+  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  file.close();
+
+  std::error_code ec;  // set, with a false result, when `out` does not exist yet
+  if (std::filesystem::equivalent(out, projectPath, ec))
+    return fail(out + " would overwrite the project file");
+  if (!soundsFrom.empty() && std::filesystem::equivalent(out, soundsFrom, ec))
+    return fail(out + " would overwrite the disk the sounds come from");
+  const std::filesystem::path exe = assembler.empty() ? os::findAssembler() : assembler;
+  if (exe.empty()) return fail("asm6809 was not found; give its place with --asm");
+
+  try {
+    DiskImage disk = soundsFrom.empty() ? os::blankOsDisk() : DiskImage::loadFile(soundsFrom);
+    const os::BuildResult built = os::buildOs(os::loadSource(source), os::parseProject(text), exe);
+    os::writeOs(disk, built.ram);
+    std::string extension = std::filesystem::path(out).extension().string();
+    for (char& c : extension) c = char(std::tolower(static_cast<unsigned char>(c)));
+    disk.saveFile(out, extension == ".edm" ? DiskFormat::GieblerEdm : DiskFormat::Raw);
+    std::printf("os: %d bytes, %d free\nwrote %s\n", built.codeBytes, built.freeBytes,
+                out.c_str());
+  } catch (const os::BuildError& e) {
+    return fail(e.file.empty() ? projectPath + ": " + e.what() : e.what());
+  } catch (const std::exception& e) {
+    return fail(e.what());
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   cli::makeNonInteractive();
   if (argc >= 2 && std::string_view(argv[1]) == "disasm") return disasm(argc - 2, argv + 2);
   if (argc >= 2 && std::string_view(argv[1]) == "run") return run(argc - 2, argv + 2);
+  if (argc >= 2 && std::string_view(argv[1]) == "build-os") return buildOs(argc - 2, argv + 2);
   return usage();
 }

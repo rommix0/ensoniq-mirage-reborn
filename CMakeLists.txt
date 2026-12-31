@@ -44,7 +44,7 @@ target_include_directories(mirage_cli_core PUBLIC tools/mirage_cli)
 target_link_libraries(mirage_cli_core PUBLIC mirage_engine)
 add_subdirectory(tests)
 add_executable(mirage_cli tools/mirage_cli/main.cpp)
-target_link_libraries(mirage_cli PRIVATE mirage_cli_core mirage_host)
+target_link_libraries(mirage_cli PRIVATE mirage_cli_core mirage_host mirage_oskit)
 
 # mirage_cli end to end: exact exit code plus stdout/stderr regexes
 # (tests/cli_check.cmake). Arguments are separated by "|".
@@ -142,3 +142,20 @@ add_test(NAME cli_run_audio_in
                  "-DNEEDS=${MIRAGE_TEST_ROM}"
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_audio_in.cmake)
 set_tests_properties(cli_run_audio_in PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: missing asset")
+# build-os: usage errors, a missing project and assembler, then a real build (skipped without
+# asm6809) that is booted and built on again (tests/cli_build_os.cmake).
+set(MIRAGE_TOY_OS "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/toy_os")
+mirage_cli_test(cli_build_os_no_arguments 2 "build-os" "-DERR=^usage:")
+mirage_cli_test(cli_build_os_no_out 2 "build-os|p.txt|--source|${MIRAGE_TOY_OS}" "-DERR=^usage:")
+mirage_cli_test(cli_build_os_missing_project 1
+                "build-os|no-such-project.txt|--source|${MIRAGE_TOY_OS}|--out|x.img"
+                "-DERR=^no-such-project.txt: cannot be read/$")
+mirage_cli_test(cli_build_os_missing_assembler 1
+                "build-os|${MIRAGE_TOY_OS}/both.txt|--source|${MIRAGE_TOY_OS}|--out|x.img|--asm|no-such-asm"
+                "-DERR=no-such-asm could not be started/$")
+add_test(NAME cli_build_os_round_trip
+         COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:mirage_cli> -DSOURCE=${MIRAGE_TOY_OS}
+                 "-DASM=${MIRAGE_ASM6809}" -DDIR=${CMAKE_CURRENT_BINARY_DIR}/build_os_e2e
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_build_os.cmake)
+set_tests_properties(cli_build_os_round_trip PROPERTIES
+                     SKIP_REGULAR_EXPRESSION "SKIP: missing asset")

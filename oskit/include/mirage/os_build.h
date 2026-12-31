@@ -24,4 +24,7 @@ std::string generateInclude(const OsSource&, const Project&);
 // assembler cannot be run.
 BuildResult buildOs(const OsSource&, const Project&, const std::filesystem::path& assembler);
 
+// asm6809 in this program's own folder, else on the PATH, else empty.
+std::filesystem::path findAssembler();
+
 }  // namespace mirage::os

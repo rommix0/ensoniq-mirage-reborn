@@ -151,4 +151,6 @@ BuildResult buildOs(const OsSource& source, const Project& project,
   return result;
 }
 
+std::filesystem::path findAssembler() { return findProgram("asm6809"); }
+
 }  // namespace mirage::os

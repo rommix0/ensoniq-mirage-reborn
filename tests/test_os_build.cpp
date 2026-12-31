@@ -3,6 +3,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <chrono>
+#include <cstdlib>
 
 #include "asset_paths.h"
 #include "run_process.h"
@@ -91,10 +92,24 @@ TEST_CASE("os: missing end labels are refused") {
   CHECK_THAT(failure("", toy.dir).what(), ContainsSubstring("varend"));
 }
 
-TEST_CASE("os: it builds in a folder named J\xC3\xB6rg OS") {
+TEST_CASE("os: it builds in a folder with spaces and accents") {
   REQUIRE_ASSET(kAssembler);
   ToyCopy toy(std::filesystem::path(u8"J\u00F6rg OS"));
   CHECK(buildToy("octave", toy.dir).ram == buildToy("octave").ram);
+}
+
+TEST_CASE("os: a program is found on the PATH") {
+  ToyCopy toy;
+#ifdef _WIN32
+  toy.write("zz-tool.exe", "");
+  _putenv_s("PATH", toy.dir.string().c_str());
+#else
+  toy.write("zz-tool", "");
+  std::filesystem::permissions(toy.dir / "zz-tool", std::filesystem::perms::owner_all);
+  setenv("PATH", toy.dir.c_str(), 1);
+#endif
+  CHECK(findProgram("zz-tool").parent_path() == toy.dir);
+  CHECK(findProgram("zz-other").empty());
 }
 
 TEST_CASE("os: a missing assembler is reported") {

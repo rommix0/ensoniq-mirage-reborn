@@ -25,10 +25,11 @@ welcome.
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | `engine/`          | `mirage_engine`: the chips and the machine, JUCE-free and deterministic, with exact snapshots             |
 | `host/`            | `mirage_host`: real-time host (`RealtimeHost`), disk sessions, MIDI input feeding; JUCE-free              |
+| `oskit/`           | `mirage_oskit`: builds custom OS disks from 6809 modules ([`docs/os-builder.md`](docs/os-builder.md))     |
 | `rom/`             | the built-in clean-room boot ROM, its source and its specification                                        |
 | `app/`             | the JUCE 8 standalone, `Mirage.exe`, with a replica front panel ([`docs/app.md`](docs/app.md))            |
 | `plugin/`          | the JUCE 8 VST3 plugin, `Mirage.vst3`, the same machine inside a DAW ([`docs/plugin.md`](docs/plugin.md)) |
-| `tools/mirage_cli` | headless runs, disassembly, WAV rendering, scripted panel keys                                            |
+| `tools/mirage_cli` | headless runs, disassembly, WAV rendering, scripted panel keys, building an OS disk                       |
 | `tests/`           | Catch2 unit and end-to-end tests (`ctest`)                                                                |
 | `docs/`            | the design specs, the plans, the hardware notes and the guides                                            |
 
@@ -208,6 +209,7 @@ in Git Bash:
 
 ```
 V=0.4.0
+ASM=<unpacked asm6809-2.17-w64>  ASM_SOURCE=<asm6809-2.17.tar.gz>
 git clone . build-dist/src
 cmake -S build-dist/src -B build-dist/out -G "Visual Studio 16 2019" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 cmake --build build-dist/out --config Release --target MirageApp MiragePlugin_VST3 mirage_cli --parallel
@@ -216,8 +218,15 @@ cp ../../build-dist/out/app/MirageApp_artefacts/Release/Mirage.exe ../../build-d
 cp -r ../../build-dist/out/plugin/MiragePlugin_artefacts/Release/VST3/Mirage.vst3 .
 cp ../../LICENSE ../../README.md ../../app/resources/fonts/OFL-Michroma.txt .
 cp ../../docs/app.md "Mirage guide.md" && cp ../../docs/plugin.md "Mirage plugin guide.md"
+cp ../../docs/os-builder.md "Mirage OS builder guide.md"
+mkdir asm6809 && cp "$ASM/asm6809.exe" . && cp "$ASM/COPYING.GPL" "$ASM_SOURCE" asm6809/
 cd .. && powershell -Command "Compress-Archive -Path Mirage-$V-win64 -DestinationPath Mirage-$V-win64.zip -Force"
 ```
+
+`mirage_cli build-os` runs the [asm6809](https://www.6809.org.uk/asm6809/) assembler, so it ships
+beside `mirage_cli`. It is a separate program under GPL-3.0-or-later: its licence and the source
+archive of the same version go in the `asm6809` folder. For Linux, build it from that source archive
+(`./configure && make`) and copy `src/asm6809`.
 
 The Linux tarball is built in WSL on **Ubuntu 24.04** (glibc 2.39, GCC 13). Linux
 binaries only load where glibc and libstdc++ are new enough: this one needs glibc

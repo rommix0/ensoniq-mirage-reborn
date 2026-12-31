@@ -18,4 +18,7 @@ struct ProcessResult {
 ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std::string>& args,
                          const std::filesystem::path& cwd, std::chrono::milliseconds limit);
 
+// `name` (without .exe) in this program's own folder, else on the PATH, else empty.
+std::filesystem::path findProgram(const std::string& name);
+
 }  // namespace mirage::os

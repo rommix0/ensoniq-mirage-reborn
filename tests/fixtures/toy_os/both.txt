@@ -1,0 +1,4 @@
+# Both toy modules.
+show = n1
+modules = octave, trill
+OCT_SHIFT = 1

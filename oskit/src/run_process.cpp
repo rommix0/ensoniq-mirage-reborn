@@ -1,6 +1,7 @@
 #include "run_process.h"
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 #include <thread>
 
@@ -16,6 +17,8 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdlib>
+#include <sstream>
 #endif
 
 namespace mirage::os {
@@ -120,6 +123,24 @@ ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std
   return result;
 }
 
+std::filesystem::path findProgram(const std::string& name) {
+  const std::filesystem::path file = name + ".exe";
+  wchar_t own[32768];  // the longest path Windows allows
+  const DWORD n = GetModuleFileNameW(nullptr, own, DWORD(std::size(own)));
+  if (n > 0 && n < std::size(own)) {
+    const auto beside = std::filesystem::path(own).parent_path() / file;
+    if (std::filesystem::exists(beside)) return beside;
+  }
+  // Not SearchPathW's default order, which includes the current folder.
+  const DWORD size = GetEnvironmentVariableW(L"PATH", nullptr, 0);
+  if (size == 0) return {};
+  std::wstring dirs(size, L'\0');
+  dirs.resize(GetEnvironmentVariableW(L"PATH", dirs.data(), size));
+  const DWORD found =
+      SearchPathW(dirs.c_str(), file.c_str(), nullptr, DWORD(std::size(own)), own, nullptr);
+  return found > 0 && found < std::size(own) ? std::filesystem::path(own) : std::filesystem::path();
+}
+
 #else
 
 ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std::string>& args,
@@ -180,6 +201,20 @@ ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std
   close(fds[0]);
   result.exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
   return result;
+}
+
+std::filesystem::path findProgram(const std::string& name) {
+  std::error_code ec;
+  const auto own = std::filesystem::read_symlink("/proc/self/exe", ec);
+  std::string dirs = ec ? std::string() : own.parent_path().string();
+  if (const char* path = std::getenv("PATH")) dirs += std::string(":") + path;
+  std::istringstream list(dirs);
+  for (std::string dir; std::getline(list, dir, ':');) {
+    if (dir.empty()) continue;
+    const auto file = std::filesystem::path(dir) / name;
+    if (std::filesystem::is_regular_file(file, ec) && access(file.c_str(), X_OK) == 0) return file;
+  }
+  return {};
 }
 
 #endif

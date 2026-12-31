@@ -13,14 +13,16 @@ acceptances 1-8 by ear; acceptance 9 (the plugin in a DAW) is the checklist in
 |---|---|
 | `engine/` | `mirage_engine`: 6809, WD1772, DOC 5503, VIA, ACIA, panel, filters, input jack, `Machine`. JUCE-free, deterministic, snapshot-able. |
 | `host/` | `mirage_host`: `RealtimeHost` (audio thread owns `Machine`; lock-free SPSC queues), `DiskSession`, MIDI parser and feeder. JUCE-free. |
+| `oskit/` | `mirage_oskit`: builds a custom OS disk from 6809 modules with the external `asm6809` (`docs/os-builder.md`). JUCE-free. |
 | `rom/` | The built-in boot ROM: `boot.bin`, its source and spec, copied from its own clean-room project. **Never edit `rom/src` here** (`rom/README.md`). |
 | `app/` | JUCE 8 standalone `Mirage.exe` with the replica front panel. |
 | `plugin/` | JUCE 8 VST3 plugin `Mirage.vst3` (target `MiragePlugin_VST3`; `MiragePlugin` is only its shared-code library) and its smoke test; reuses the app's panel. |
-| `tools/mirage_cli` | Headless runs: `run` (disk, keys, notes, MIDI, `--import`, `--audio-in`, `--wav`, `--save-disk`, snapshots, trace) and `disasm`. |
+| `tools/mirage_cli` | Headless runs: `run` (disk, keys, notes, MIDI, `--import`, `--audio-in`, `--wav`, `--save-disk`, snapshots, trace), `build-os` and `disasm`. |
 | `tests/` | Catch2 v3 unit and end-to-end tests, run with `ctest`. |
 | `docs/specs/` | The binding designs. Read before changing behaviour. |
 | `docs/plans/` | Plans 1-5 and `plan-1-followups.md` (decisions and their costs). |
 | `docs/hardware/` | Reverse-engineered hardware facts: `boot-rom.md`, `clocks-and-midi.md`, `fdc.md`, `filters.md`. |
+| `docs/os-builder.md` | `build-os` guide: project files, module headers, the OS folder contract. |
 | `docs/app.md` | App guide: menus, threading model, decisions, acceptance checklists, known limitations. |
 | `docs/plugin.md` | Plugin guide: build and install, ROM lookup, state, decisions, known limitations, acceptance-9 checklist. |
 
@@ -41,7 +43,8 @@ ctest --test-dir build -C Debug --parallel 8 --output-on-failure
 - Tests boot `rom/boot.bin`; a few about the original ROM's quirks need `MIRAGE_ORIGINAL_ROM`
   (default `mirage.bin` in the repo root, git-ignored). `MIRAGE_ASSET_ROOT`
   (default `../disks and manuals`) is the disk library. Tests that need a missing asset
-  **skip**, so check the skip count, not only the pass count.
+  **skip**, so check the skip count, not only the pass count. The tests that build an OS need
+  `asm6809` (on the PATH, or `-DMIRAGE_ASM6809=<file>`).
 - Test and CLI processes route MSVC Debug assertions to stderr
   (`tools/mirage_cli/non_interactive.h`, `tests/non_interactive.cpp`); nothing may pop a dialog.
 
