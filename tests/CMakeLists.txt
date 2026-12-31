@@ -30,6 +30,7 @@ add_executable(mirage_tests
   test_wav_import.cpp
   test_os_source.cpp
   test_os_build.cpp
+  test_os_disk.cpp
   alloc_counter.cpp
 )
 target_link_libraries(mirage_tests PRIVATE mirage_engine mirage_host mirage_oskit mirage_cli_core Catch2::Catch2WithMain)

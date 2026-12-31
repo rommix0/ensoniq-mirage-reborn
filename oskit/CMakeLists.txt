@@ -3,6 +3,7 @@
 add_library(mirage_oskit STATIC
   src/os_source.cpp
   src/os_build.cpp
+  src/os_disk.cpp
   src/run_process.cpp
 )
 target_include_directories(mirage_oskit PUBLIC include)
