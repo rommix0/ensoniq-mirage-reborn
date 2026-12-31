@@ -20,7 +20,7 @@ acceptances 1-8 by ear; acceptance 9 (the plugin in a DAW) is the checklist in
 | `tools/mirage_cli` | Headless runs: `run` (disk, keys, notes, MIDI, `--import`, `--audio-in`, `--wav`, `--save-disk`, snapshots, trace), `build-os` and `disasm`. |
 | `tests/` | Catch2 v3 unit and end-to-end tests, run with `ctest`. |
 | `docs/specs/` | The binding designs. Read before changing behaviour. |
-| `docs/plans/` | Plans 1-5 and `plan-1-followups.md` (decisions and their costs). |
+| `docs/plans/` | Plans 1-7 (6: the OS builder; 7: the modular OS, written in its own clean folder) and `plan-1-followups.md` (decisions and their costs). |
 | `docs/hardware/` | Reverse-engineered hardware facts: `boot-rom.md`, `clocks-and-midi.md`, `fdc.md`, `filters.md`. |
 | `docs/os-builder.md` | `build-os` guide: project files, module headers, the OS folder contract. |
 | `docs/app.md` | App guide: menus, threading model, decisions, acceptance checklists, known limitations. |

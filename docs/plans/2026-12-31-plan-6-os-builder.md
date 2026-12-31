@@ -1,6 +1,6 @@
 # OS Builder (Plan 6) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** `mirage_cli build-os` turns a project file and a folder of 6809 modules into a bootable Mirage disk image.
 
@@ -114,9 +114,9 @@ int glyphIndex(char c);                                      // ROM font index, 
 - Ids match `[a-z][a-z0-9_]{0,31}`, symbols `[A-Za-z_][A-Za-z0-9_]{0,31}`.
 - `glyphIndex` accepts `0-9 A b C d E F L n o P r U _ - ~ c u` in that order, indexes 0 to 26 (`rom/docs/SPEC.md` 7.3; `~` is the high bar).
 
-- [ ] **Step 1: Write the fixture.** `core.asm` plays a 256-byte sawtooth on oscillator 0 with frequency word 1961 (440 Hz), calling `HOOK_TICK` in its main loop between storing the word to `outp` and writing it to the DOC. It enables no interrupts and opens voice 0's filter with `$F5E7` (A `$C0`, B 0, U `$E418`). Option `CORE_TUNE "Tune" 0..99 = 50` is declared and unused. `octave.asm` shifts `outp` left by `OCT_SHIFT` (`0..2 = 1`). `trill.asm` adds a quarter of `outp` to itself while bit 5 of a loop counter is clear.
+- [x] **Step 1: Write the fixture.** `core.asm` plays a 256-byte sawtooth on oscillator 0 with frequency word 1961 (440 Hz), calling `HOOK_TICK` in its main loop between storing the word to `outp` and writing it to the DOC. It enables no interrupts and opens voice 0's filter with `$F5E7` (A `$C0`, B 0, U `$E418`). Option `CORE_TUNE "Tune" 0..99 = 50` is declared and unused. `octave.asm` shifts `outp` left by `OCT_SHIFT` (`0..2 = 1`). `trill.asm` adds a quarter of `outp` to itself while bit 5 of a loop counter is clear.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```cpp
 TEST_CASE("os: a module header is read") {
@@ -142,10 +142,10 @@ TEST_CASE("os: a project survives Windows editing and a round trip") {
 
 Also `os: checkProject refuses` with one `SECTION` each: an unknown module; an unknown setting; a value outside its range (message contains the label and `0..2`); a module listed twice; a missing `needs`; a `conflicts` pair; a `show` that is not two glyphs; and a symbol defined by two modules, where the message contains both file names.
 
-- [ ] **Step 3: Run them.** `cmake --build build --config Debug --parallel`. Expected: the build fails, `os_source.h` not found.
-- [ ] **Step 4: Implement `os_source.h` and `os_source.cpp`** with the signatures above.
-- [ ] **Step 5: Run** `build/tests/Debug/mirage_tests.exe "os: *"`. Expected: all pass, none skipped.
-- [ ] **Step 6: Commit** `feat(oskit): read OS modules and project files`
+- [x] **Step 3: Run them.** `cmake --build build --config Debug --parallel`. Expected: the build fails, `os_source.h` not found.
+- [x] **Step 4: Implement `os_source.h` and `os_source.cpp`** with the signatures above.
+- [x] **Step 5: Run** `build/tests/Debug/mirage_tests.exe "os: *"`. Expected: all pass, none skipped.
+- [x] **Step 6: Commit** `feat(oskit): read OS modules and project files`
 
 ### Task 2: Assemble and check
 
@@ -167,7 +167,7 @@ ProcessResult runProcess(const std::filesystem::path& exe, const std::vector<std
 
 - `codeBytes = codeend - $8000`, `freeBytes = $BE00 - codeend`.
 
-- [ ] **Step 1: Write the failing tests** (`REQUIRE_ASSET(MIRAGE_ASM6809)` where the assembler runs)
+- [x] **Step 1: Write the failing tests** (`REQUIRE_ASSET(MIRAGE_ASM6809)` where the assembler runs)
 
 ```cpp
 TEST_CASE("os: the generated include defines every hook") {
@@ -196,11 +196,11 @@ TEST_CASE("os: a module left out takes no space") {
   - `os: it builds in a folder named "Jörg OS"`.
   - `os: a stuck assembler is stopped`: `runProcess` on a program that waits (`cmake -E sleep 30`) with a 500 ms limit returns `timedOut` within 5 s.
 
-- [ ] **Step 2: Run them.** Expected: the build fails, `os_build.h` not found.
-- [ ] **Step 3: Implement `runProcess`.** Windows: `CreateProcessW` with each argument quoted by the `CommandLineToArgvW` rules, `CREATE_NO_WINDOW`, and a job object that kills on close. Others: `fork`/`execv`, killed on timeout. Read the pipe while waiting, so a flood of output cannot block the child.
-- [ ] **Step 4: Implement `generateInclude` and `buildOs`.** `buildOs` calls `checkProject`, copies the OS folder to a new temporary folder and works there with relative names only: asm6809 takes 8-bit file names, so the user's own path must never reach it. Command: `-B -o os.bin -s os.sym gen.inc core.asm modules/<id>.asm... tail.asm`, limit 20 s. Symbol values in `os.sym` are decimal (`name<TAB>equ<TAB>32912`). Then require: `codeend` and `varend` exist; `os.bin` is exactly `codeend - $8000` bytes; `$7E` at offsets 8, 11 and 14; `codeend <= $BE00`; `varend <= $BF00`. Pad `ram` with zeros. Remove the temporary folder on every path.
-- [ ] **Step 5: Run** the `os: *` tests with `-DMIRAGE_ASM6809=<path to asm6809.exe>`. Expected: pass, none skipped.
-- [ ] **Step 6: Commit** `feat(oskit): assemble an OS and check the result`
+- [x] **Step 2: Run them.** Expected: the build fails, `os_build.h` not found.
+- [x] **Step 3: Implement `runProcess`.** Windows: `CreateProcessW` with each argument quoted by the `CommandLineToArgvW` rules, `CREATE_NO_WINDOW`, and a job object that kills on close. Others: `fork`/`execv`, killed on timeout. Read the pipe while waiting, so a flood of output cannot block the child.
+- [x] **Step 4: Implement `generateInclude` and `buildOs`.** `buildOs` calls `checkProject`, copies the OS folder to a new temporary folder and works there with relative names only: asm6809 takes 8-bit file names, so the user's own path must never reach it. Command: `-B -o os.bin -s os.sym gen.inc core.asm modules/<id>.asm... tail.asm`, limit 20 s. Symbol values in `os.sym` are decimal (`name<TAB>equ<TAB>32912`). Then require: `codeend` and `varend` exist; `os.bin` is exactly `codeend - $8000` bytes; `$7E` at offsets 8, 11 and 14; `codeend <= $BE00`; `varend <= $BF00`. Pad `ram` with zeros. Remove the temporary folder on every path.
+- [x] **Step 5: Run** the `os: *` tests with `-DMIRAGE_ASM6809=<path to asm6809.exe>`. Expected: pass, none skipped.
+- [x] **Step 6: Commit** `feat(oskit): assemble an OS and check the result`
 
 ### Task 3: Lay it out and boot it
 
@@ -212,15 +212,15 @@ TEST_CASE("os: a module left out takes no space") {
 
 `blankOsDisk` has 80 formatted tracks of zeros, so its sound directory (track 32 sector 5) says there are no sounds. Track 11 sector 5 starts `00 32 02 1E 40`: master tune 50, bend range 2, velocity sensitivity 30, balance 32 (stored doubled).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `os: the OS lands on its sectors`: `ram[i] = uint8_t(i * 7 + i / 256)`. Read tracks 0 and 1, sectors 0-5, then sector 5 of tracks 2-10, and require the joined bytes to equal `ram`.
   - `os: sounds are left alone`: on a disk filled with a pattern, every byte outside those sectors is unchanged after `writeOs`.
   - `os: writeOs wants 15,872 bytes`: another size throws `std::invalid_argument`.
   - `os: every toy combination boots and plays`: for `""`, `octave`, `trill` and `octave, trill`, run a `Machine` on the built-in ROM for 6 s, then render 1 s. Require no illegal opcodes. The pitch is 440 Hz ±1% plain and 880 Hz ±1% with `octave`; with `trill`, 100 ms windows differ by more than 5%.
-- [ ] **Step 2: Run them.** Expected: the build fails, `os_disk.h` not found.
-- [ ] **Step 3: Implement both functions** with `DiskImage::setTrack` and `writeSector`.
-- [ ] **Step 4: Run the tests.** Expected: pass, none skipped. Then the full suite: no existing test changes.
-- [ ] **Step 5: Commit** `feat(oskit): write an OS onto a disk image`
+- [x] **Step 2: Run them.** Expected: the build fails, `os_disk.h` not found.
+- [x] **Step 3: Implement both functions** with `DiskImage::setTrack` and `writeSector`.
+- [x] **Step 4: Run the tests.** Expected: pass, none skipped. Then the full suite: no existing test changes.
+- [x] **Step 5: Commit** `feat(oskit): write an OS onto a disk image`
 
 ### Task 4: The command, the guide, the release
 
@@ -232,28 +232,28 @@ TEST_CASE("os: a module left out takes no space") {
   - `--sounds-from` starts from a copy of that disk. The output is `.edm` if the name ends so, otherwise raw.
   - Without `--asm`: `asm6809` beside `mirage_cli`, then on the PATH, else exit 1 with `asm6809 was not found; give its place with --asm`.
 
-- [ ] **Step 1: Write the failing CLI tests** with `mirage_cli_test`: no arguments (2, usage); a missing project (1); a good build (0, `^os: [0-9]+ bytes, [0-9]+ free/wrote `); `--out` naming the same file as `--sounds-from` through a different spelling of its path (1, `would overwrite the disk the sounds come from`), after which the file is unchanged.
-- [ ] **Step 2: Run** `ctest --test-dir build -C Debug -R cli_build_os`. Expected: FAIL.
-- [ ] **Step 3: Implement the command.** Compare paths with `std::filesystem::equivalent`. Save with `DiskImage::saveFile`, which is atomic.
-- [ ] **Step 4: Run them.** Expected: PASS. Then `mirage_cli run --disk <the output> --seconds 7` prints `illegal: 0`.
-- [ ] **Step 5: Write `docs/os-builder.md`**: the contract above, the command, the error messages and a five-line example.
-- [ ] **Step 6: Extend the release recipe in `README.md`**: ship `asm6809` beside `mirage_cli`, with `COPYING.GPL` and the asm6809 source archive of the same version. The Linux recipe builds it from that archive.
-- [ ] **Step 7: Commit** `feat(cli): build-os makes a bootable disk from an OS project`
+- [x] **Step 1: Write the failing CLI tests** with `mirage_cli_test`: no arguments (2, usage); a missing project (1); a good build (0, `^os: [0-9]+ bytes, [0-9]+ free/wrote `); `--out` naming the same file as `--sounds-from` through a different spelling of its path (1, `would overwrite the disk the sounds come from`), after which the file is unchanged.
+- [x] **Step 2: Run** `ctest --test-dir build -C Debug -R cli_build_os`. Expected: FAIL.
+- [x] **Step 3: Implement the command.** Compare paths with `std::filesystem::equivalent`. Save with `DiskImage::saveFile`, which is atomic.
+- [x] **Step 4: Run them.** Expected: PASS. Then `mirage_cli run --disk <the output> --seconds 7` prints `illegal: 0`.
+- [x] **Step 5: Write `docs/os-builder.md`**: the contract above, the command, the error messages and a five-line example.
+- [x] **Step 6: Extend the release recipe in `README.md`**: ship `asm6809` beside `mirage_cli`, with `COPYING.GPL` and the asm6809 source archive of the same version. The Linux recipe builds it from that archive.
+- [x] **Step 7: Commit** `feat(cli): build-os makes a bootable disk from an OS project`
 
 ### Task 5: Hand over to the clean folder
 
 Done by a session on this side. It writes no OS code.
 
-- [ ] **Step 1: Create** `Ensoniq Mirage/Mirage Modular OS/`, a new git repository holding exactly:
+- [x] **Step 1: Create** `Ensoniq Mirage/Mirage Modular OS/`, a new git repository holding exactly:
   - `docs/PLAN.md`, a copy of Plan 7; `docs/DESIGN.md`, a copy of the spec; `docs/SPEC.md`, a copy of `rom/docs/SPEC.md`; `docs/os-builder.md`;
   - `docs/datasheets/` and `docs/manuals/`, copied from the boot ROM project's permitted sets;
   - `tools/mirage_cli.exe`, a Release build from this plan, and `tools/asm6809.exe` with its licence;
   - `tools/stock_sound.py`, see step 2;
   - `disks/os32`, for black-box comparison only; `LICENSE`; an empty `SOURCES.md` and `QUESTIONS.md`;
   - `CLAUDE.md`: Plan 7's "Stay clean" section and the folder table.
-- [ ] **Step 2: Write `tools/stock_sound.py`** with `fill_internal(sector: bytearray, half: int)`. OS 3.2 plays a sound only if the parameter sector also holds its internal pointers and block lists (wavesample bytes 0-7, sector bytes 193-480), and it does not rebuild them on load. The function fills them in from the documented parameters. Test it on this side: for the library's in-use wavesamples it reproduces the stored lists (97% did on 2026-12-31; look at the rest), and a generated sound plays in tune under `EnsoniqOS/os32`.
-- [ ] **Step 3: Check** that a search of the folder for `mirage.bin`, `boot-rom.md` and `resmos32` finds no such file.
-- [ ] **Step 4: Tell the owner** to start Plan 7 in a new session opened in that folder.
+- [x] **Step 2: Write `tools/stock_sound.py`** with `fill_internal(sector: bytearray, half: int)`. OS 3.2 plays a sound only if the parameter sector also holds its internal pointers and block lists (wavesample bytes 0-7, sector bytes 193-480), and it does not rebuild them on load. The function fills them in from the documented parameters. Test it on this side: for the library's in-use wavesamples it reproduces the stored lists (97% did on 2026-12-31; look at the rest), and a generated sound plays in tune under `EnsoniqOS/os32`.
+- [x] **Step 3: Check** that a search of the folder for `mirage.bin`, `boot-rom.md` and `resmos32` finds no such file.
+- [x] **Step 4: Tell the owner** to start Plan 7 in a new session opened in that folder.
 
 ### Task 6: Bring the OS back (after Plan 7)
 
