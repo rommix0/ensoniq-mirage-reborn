@@ -335,7 +335,8 @@ int buildOs(int argc, char** argv) {
     return fail(out + " would overwrite the project file");
   if (!soundsFrom.empty() && std::filesystem::equivalent(out, soundsFrom, ec))
     return fail(out + " would overwrite the disk the sounds come from");
-  const std::filesystem::path exe = assembler.empty() ? os::findAssembler() : assembler;
+  const auto exe =
+      assembler.empty() ? os::findAssembler() : std::filesystem::path(assembler);
   if (exe.empty()) return fail("asm6809 was not found; give its place with --asm");
 
   try {
