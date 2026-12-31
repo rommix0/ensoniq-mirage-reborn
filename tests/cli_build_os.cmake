@@ -42,8 +42,17 @@ if(NOT head STREQUAL "0d0a4d6972616765204469736b")
   message(FATAL_ERROR "b.EDM is not a Giebler image: ${head}")
 endif()
 
-cli(1 "would overwrite the project file" build-os "${DIR}/my.txt" --source "${SOURCE}"
-    --asm "${ASM}" --out "${DIR}/sub/../my.txt")
+# An existing file is replaced only if it is a disk image.
+foreach(mine my.txt mine.asm)
+  file(WRITE "${DIR}/${mine}" "modules = octave\n")
+  cli(1 "${mine} already exists and is not a disk image" build-os "${DIR}/my.txt"
+      --source "${SOURCE}" --asm "${ASM}" --out "${DIR}/sub/../${mine}")
+  file(READ "${DIR}/${mine}" text)
+  if(NOT text STREQUAL "modules = octave\n")
+    message(FATAL_ERROR "${mine} was overwritten")
+  endif()
+endforeach()
+cli(0 "wrote .*a.img" ${build} --out "${DIR}/a.img")
 cli(1 "bad.txt: Octaves .OCT_SHIFT. is 9; it must be in 0..2" build-os "${DIR}/bad.txt"
     --source "${SOURCE}" --asm "${ASM}" --out "${DIR}/c.img")
 message("ok")

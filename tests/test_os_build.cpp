@@ -92,6 +92,87 @@ TEST_CASE("os: missing end labels are refused") {
   CHECK_THAT(failure("", toy.dir).what(), ContainsSubstring("varend"));
 }
 
+// asm6809 stops at such a character, drops the rest of the file and reports success.
+TEST_CASE("os: a file that would be cut short is refused") {
+  REQUIRE_ASSET(kAssembler);
+  ToyCopy toy;
+  const std::string head = ";@ name: Odd\n ; caf\xC3\xA9 is fine here\n FCC \"\xC3\xA9;\"\n";
+  toy.write("modules/odd.asm", head + " NOP\n");
+  CHECK_NOTHROW(buildToy("odd", toy.dir));
+  SECTION("a pasted space") {
+    toy.write("modules/odd.asm", head + "\xC2\xA0 NOP\n RTS\n");
+    const auto e = failure("odd", toy.dir);
+    CHECK(e.file == "modules/odd.asm");
+    CHECK_THAT(e.what(), ContainsSubstring("modules/odd.asm:4") && ContainsSubstring("NOP"));
+  }
+  SECTION("an included file") {
+    toy.write("inc.asm", " NOP\n INCA \xE2\x80\x93 add\n");
+    toy.write("modules/odd.asm", head + " INCLUDE \"inc.asm\"\n RTS\n");
+    CHECK_THAT(failure("odd", toy.dir).what(), ContainsSubstring("inc.asm:2"));
+  }
+  SECTION("an unused file does not matter") {
+    toy.write("inc.asm", "\xE2\x80\x93\n");
+    CHECK_NOTHROW(buildToy("odd", toy.dir));
+  }
+  SECTION("a stray END") {
+    toy.write("modules/odd.asm", head + " END\n RTS\n");
+    const auto e = failure("odd", toy.dir);
+    CHECK(e.file == "modules/odd.asm");
+    CHECK_THAT(e.what(), ContainsSubstring("END"));
+  }
+}
+
+TEST_CASE("os: a byte-order mark changes nothing") {
+  REQUIRE_ASSET(kAssembler);
+  ToyCopy toy;
+  toy.replace("modules/octave.asm", "; SPDX", "\xEF\xBB\xBF; SPDX");
+  toy.replace("core.asm", "; SPDX", "\xEF\xBB\xBF; SPDX");
+  CHECK(buildToy("octave", toy.dir).ram == buildToy("octave").ram);
+}
+
+TEST_CASE("os: a module may end with its own variables") {
+  REQUIRE_ASSET(kAssembler);
+  ToyCopy toy;
+  toy.write("modules/v.asm", ";@ name: V\n NOP\nv_count RMB 2\n");
+  const auto last = buildToy("octave, v", toy.dir), first = buildToy("v, octave", toy.dir);
+  CHECK(last.codeBytes == first.codeBytes);
+  CHECK(last.codeBytes == buildToy("octave").codeBytes + 3);
+  CHECK(last.ram.size() == 15872);
+}
+
+TEST_CASE("os: symbols that are not whole numbers do not matter") {
+  REQUIRE_ASSET(kAssembler);
+  ToyCopy toy;
+  toy.write("modules/e.asm", ";@ name: E\nAAA EQU 1.5\nAAB EQU \"hi there\"\n");
+  CHECK_NOTHROW(buildToy("e", toy.dir));
+}
+
+TEST_CASE("os: hidden and read-only files leave nothing behind") {
+  REQUIRE_ASSET(kAssembler);
+  namespace fs = std::filesystem;
+  ToyCopy toy;
+  const auto temp = toy.dir.parent_path() / "temp";
+  fs::create_directories(temp);
+  fs::create_directories(toy.dir / ".git");
+  toy.write(".git/object", "x");
+  toy.write("gen.inc", "old");
+  toy.write("notes.txt", "x");
+  const fs::path locked[] = {toy.dir / ".git/object", toy.dir / "gen.inc", toy.dir / "notes.txt"};
+  for (const auto& p : locked) fs::permissions(p, fs::perms::owner_read);
+#ifdef _WIN32
+  const std::string variable = "TMP", old = fs::temp_directory_path().string();
+  const auto set = [&](const std::string& v) { _putenv_s(variable.c_str(), v.c_str()); };
+#else
+  const std::string variable = "TMPDIR", old = fs::temp_directory_path().string();
+  const auto set = [&](const std::string& v) { setenv(variable.c_str(), v.c_str(), 1); };
+#endif
+  set(temp.string());
+  CHECK_NOTHROW(buildToy("octave", toy.dir));
+  set(old);
+  CHECK(fs::is_empty(temp));
+  for (const auto& p : locked) fs::permissions(p, fs::perms::owner_all);
+}
+
 TEST_CASE("os: it builds in a folder with spaces and accents") {
   REQUIRE_ASSET(kAssembler);
   ToyCopy toy(std::filesystem::path(u8"J\u00F6rg OS"));

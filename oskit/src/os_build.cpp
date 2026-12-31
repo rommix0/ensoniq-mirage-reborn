@@ -1,5 +1,6 @@
 #include "mirage/os_build.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <random>
 #include <regex>
+#include <set>
 #include <sstream>
 
 #include "run_process.h"
@@ -61,14 +63,82 @@ BuildError assemblerError(const std::filesystem::path& dir, std::string output) 
   return {file, output};
 }
 
-// The value of `name` in asm6809's symbol file: name TAB equ TAB decimal.
+// The value of `name` in asm6809's symbol file: name TAB equ TAB decimal. Other
+// symbols may have fractions or text as their value.
 std::optional<int> symbol(const std::string& symbols, const std::string& name) {
   std::istringstream in(symbols);
-  std::string label, equ;
-  int value;
-  while (in >> label >> equ >> value)
-    if (label == name) return value;
+  for (std::string line; std::getline(in, line);) {
+    std::istringstream fields(line);
+    std::string label, equ;
+    int value;
+    if (fields >> label >> equ && label == name && fields >> value) return value;
+  }
   return std::nullopt;
+}
+
+bool isSource(const std::filesystem::path& p) {
+  return p.extension() == ".asm" || p.extension() == ".inc";
+}
+
+// Copies the OS folder without hidden entries (.git, editor locks). The copies
+// are new files, so read-only originals do not get in the way of deleting them.
+// Source files lose a leading byte-order mark, which would hide the whole file
+// from asm6809.
+void copySource(const std::filesystem::path& from, const std::filesystem::path& to) {
+  namespace fs = std::filesystem;
+  fs::create_directory(to);
+  for (fs::recursive_directory_iterator it(from), end; it != end; ++it) {
+    const fs::path relative = it->path().lexically_relative(from);
+    if (relative.filename().native()[0] == '.') {
+      if (it->is_directory()) it.disable_recursion_pending();
+      continue;
+    }
+    if (it->is_directory()) {
+      fs::create_directory(to / relative);
+    } else if (it->is_regular_file()) {
+      std::ifstream in(it->path(), std::ios::binary);
+      std::string data{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      if (!in.is_open() || in.bad()) {
+        const auto name = relative.generic_u8string();
+        const std::string file(name.begin(), name.end());
+        throw BuildError(file, file + " cannot be read; is another program using it?");
+      }
+      if (isSource(relative) && data.starts_with("\xEF\xBB\xBF")) data.erase(0, 3);
+      std::ofstream out(to / relative, std::ios::binary);
+      out << data;
+      out.close();
+      if (!out) throw std::runtime_error("the temporary folder cannot be written");
+    }
+  }
+}
+
+// asm6809 stops reading a file at a character it does not know, without an
+// error. Refuses such characters outside comments and strings, in `file` and in
+// what it includes.
+void checkCharacters(const std::filesystem::path& dir, const std::string& file,
+                     std::set<std::string>& seen) {
+  if (!seen.insert(file).second) return;
+  static const std::regex strings("\"[^\"]*\""),
+      include(R"(^\S*\s+include\s+(\S)(.+?)\1.*)", std::regex::icase);
+  std::istringstream text(readAll(dir / file));
+  int number = 0;
+  for (std::string line; std::getline(text, line);) {
+    ++number;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::string code = std::regex_replace(line, strings, "");
+    code.resize(std::min(code.find(';'), code.size()));
+    const auto first = code.find_first_not_of(" \t");
+    if (first == code.npos || code[first] == '*') continue;
+    for (const char c : code) {
+      if (c == '\t' || (c >= ' ' && c <= '~')) continue;
+      throw BuildError(file, file + ":" + std::to_string(number) +
+                                 ": this line has a character the assembler does not know, such as "
+                                 "a pasted space, dash or curly quote\n  " +
+                                 line);
+    }
+    std::smatch m;
+    if (std::regex_match(line, m, include)) checkCharacters(dir, m[2], seen);
+  }
 }
 
 }  // namespace
@@ -106,7 +176,7 @@ BuildResult buildOs(const OsSource& source, const Project& project,
   // asm6809 takes 8-bit file names, so it only ever sees names relative to this folder.
   const TempFolder temp;
   const auto dir = temp.path / "os";
-  std::filesystem::copy(source.dir, dir, std::filesystem::copy_options::recursive);
+  copySource(source.dir, dir);
   {
     std::ofstream f(dir / "gen.inc", std::ios::binary);
     f << generateInclude(source, project);
@@ -116,9 +186,18 @@ BuildResult buildOs(const OsSource& source, const Project& project,
   std::filesystem::remove(dir / "os.bin");
   std::filesystem::remove(dir / "os.sym");
 
-  std::vector<std::string> args{"-B", "-o", "os.bin", "-s", "os.sym", "gen.inc", "core.asm"};
-  for (const std::string& id : project.modules) args.push_back("modules/" + id + ".asm");
-  args.push_back("tail.asm");
+  std::vector<std::string> files{"core.asm"};
+  for (const std::string& id : project.modules) files.push_back("modules/" + id + ".asm");
+  files.push_back("tail.asm");
+  std::set<std::string> checked;
+  for (const std::string& file : files) checkCharacters(dir, file, checked);
+  // A label after each file's last line proves that asm6809 read all of it.
+  const auto endLabel = [](size_t i) { return "mirage_file_end_" + std::to_string(i); };
+  for (size_t i = 0; i < files.size(); ++i)
+    std::ofstream(dir / files[i], std::ios::binary | std::ios::app) << "\n" << endLabel(i) << "\n";
+
+  std::vector<std::string> args{"-B", "-o", "os.bin", "-s", "os.sym", "gen.inc"};
+  args.insert(args.end(), files.begin(), files.end());
   const ProcessResult run = runProcess(assembler, args, dir, kTimeLimit);
   if (run.timedOut)
     throw BuildError("", "the assembler was stopped: it had not finished after " +
@@ -126,6 +205,10 @@ BuildResult buildOs(const OsSource& source, const Project& project,
   if (run.exitCode != 0) throw assemblerError(dir, run.output);
 
   const std::string symbols = readAll(dir / "os.sym"), code = readAll(dir / "os.bin");
+  for (size_t i = 0; i < files.size(); ++i)
+    if (!symbol(symbols, endLabel(i)))
+      throw BuildError(files[i], files[i] + ": the assembler did not read this file to its end; "
+                                            "look for an END line, or an IF without ENDIF");
   const auto codeEnd = symbol(symbols, "codeend"), varEnd = symbol(symbols, "varend");
   if (!codeEnd || !varEnd)
     throw BuildError("tail.asm", std::string("tail.asm must define the label ") +
@@ -137,16 +220,17 @@ BuildResult buildOs(const OsSource& source, const Project& project,
     throw BuildError("", "the variables end " + std::to_string(*varEnd - kVariableLimit) +
                              " bytes too far, in the stack; leave a module out");
   constexpr char kJmp = 0x7E;
-  if (int(code.size()) != *codeEnd - kBase || code.size() < 17 || code[8] != kJmp ||
+  // Shorter is fine: asm6809 leaves out reserved space (RMB) at the end.
+  if (int(code.size()) > *codeEnd - kBase || code.size() < 17 || code[8] != kJmp ||
       code[11] != kJmp || code[14] != kJmp)
     throw BuildError("core.asm",
                      "core.asm must start with ORG $8000 and RZB 8, then JMPs at $8008, $800B and "
-                     "$800E, and no file may use ORG after that");
+                     "$800E, and no file may go back with ORG after that");
 
   BuildResult result;
   result.ram.assign(code.begin(), code.end());
   result.ram.resize(kOsBytes);
-  result.codeBytes = int(code.size());
+  result.codeBytes = *codeEnd - kBase;
   result.freeBytes = kOsBytes - result.codeBytes;
   return result;
 }

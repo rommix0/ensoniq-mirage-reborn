@@ -17,7 +17,7 @@ mirage_cli build-os PROJECT --source DIR --out FILE [--sounds-from DISK] [--asm 
 |---|---|
 | `PROJECT` | The project file |
 | `--source DIR` | The OS folder |
-| `--out FILE` | The disk image to write: Giebler format if the name ends in `.edm`, otherwise 450,560 raw bytes. An existing file is replaced |
+| `--out FILE` | The disk image to write: Giebler format if the name ends in `.edm`, otherwise 450,560 raw bytes. An existing disk image is replaced; any other existing file is refused |
 | `--sounds-from DISK` | Start from a copy of this disk. Only its OS is replaced; sounds, sequences and saved settings stay. It is never written |
 | `--asm EXE` | The assembler. Without it, `asm6809` beside `mirage_cli`, then on the PATH |
 
@@ -47,7 +47,9 @@ BEND_RANGE = 2
 | `modules/<id>.asm` | One feature each. `<id>`: a-z, 0-9 and `_`, starting with a letter |
 | `tail.asm` | Always included, last |
 
-The files may `INCLUDE` others by a path relative to the OS folder.
+The files may `INCLUDE` others by a path relative to the OS folder. Files and folders whose names
+start with a dot are ignored. A module may keep its own variables at its end (`RMB`); they count as
+part of the OS's size. Characters outside plain ASCII are allowed only in comments and strings.
 
 **The generated file.** Before `core.asm` comes `gen.inc`, which the builder writes. It holds:
 
@@ -101,11 +103,16 @@ oct_tick ASL outp+1
 |---|---|
 | `x.asm:2: ...` | A `;@` line in that module is wrong |
 | `... modules/x.asm:13: ...` | asm6809 refused that line, which is shown below the message |
+| `... a character the assembler does not know` | Retype the spaces, dashes and quotes on the line shown; they were probably pasted |
+| `the assembler did not read this file to its end` | Remove an `END` line, or close an `IF` |
 | `the OS is N bytes too big` | Leave a module out |
 | `the variables end N bytes too far` | The same; the variables would reach the stack |
 | `core.asm must start with ORG $8000 and RZB 8 ...` | The three jumps are not where the boot ROM expects them |
 | `the assembler was stopped` | It ran for more than 20 seconds |
-| `... would overwrite ...` | Choose another name for `--out` |
+| `... would overwrite ...`, `... is not a disk image` | Choose another name for `--out` |
+
+On Windows, the names on the command line can only use characters of the PC's own language setting
+(`Jörg` works on a Western European or US PC, `日本` does not).
 
 A disk that builds is not a disk that works: play it in the emulator first. Nothing made with this
 has been tried on a real Mirage.

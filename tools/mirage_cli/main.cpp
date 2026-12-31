@@ -331,10 +331,16 @@ int buildOs(int argc, char** argv) {
   file.close();
 
   std::error_code ec;  // set, with a false result, when `out` does not exist yet
-  if (std::filesystem::equivalent(out, projectPath, ec))
-    return fail(out + " would overwrite the project file");
   if (!soundsFrom.empty() && std::filesystem::equivalent(out, soundsFrom, ec))
     return fail(out + " would overwrite the disk the sounds come from");
+  // Mistyping --out must not cost anyone their source, so only a disk image is replaced.
+  if (std::filesystem::exists(out, ec)) {
+    try {
+      DiskImage::loadFile(out);
+    } catch (const std::exception&) {
+      return fail(out + " already exists and is not a disk image; choose another name");
+    }
+  }
   const auto exe =
       assembler.empty() ? os::findAssembler() : std::filesystem::path(assembler);
   if (exe.empty()) return fail("asm6809 was not found; give its place with --asm");
