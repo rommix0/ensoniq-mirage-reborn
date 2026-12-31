@@ -28,11 +28,13 @@ add_executable(mirage_tests
   test_disk_session.cpp
   test_acceptance.cpp
   test_wav_import.cpp
+  test_os_source.cpp
   alloc_counter.cpp
 )
-target_link_libraries(mirage_tests PRIVATE mirage_engine mirage_host mirage_cli_core Catch2::Catch2WithMain)
+target_link_libraries(mirage_tests PRIVATE mirage_engine mirage_host mirage_oskit mirage_cli_core Catch2::Catch2WithMain)
 target_include_directories(mirage_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src)
 target_compile_definitions(mirage_tests PRIVATE
+  MIRAGE_TOY_OS="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/toy_os"
   MIRAGE_ASSET_ROOT="${MIRAGE_ASSET_ROOT}"
   MIRAGE_ROM="${MIRAGE_BUILT_IN_ROM}"
   MIRAGE_ORIGINAL_ROM="${MIRAGE_ORIGINAL_ROM}")
